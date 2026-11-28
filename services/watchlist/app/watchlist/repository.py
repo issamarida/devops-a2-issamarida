@@ -72,6 +72,21 @@ class WatchlistRepository:
             rows = cursor.fetchall()
         return [WatchlistItem(**row) for row in rows]
 
+    def update(self, ticker, name, notes) -> WatchlistItem | None:
+        """Changes the name and notes of one asset. None if it isn't on the list."""
+        with closing(get_connection(self.database_url)) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE watchlist_items SET name = %s, notes = %s OUTPUT INSERTED.*"
+                " WHERE ticker = %s AND owner_id = %s",
+                (name, notes, ticker, self.owner_id),
+            )
+            row = cursor.fetchone()
+            conn.commit()
+        if row is None:
+            return None
+        return WatchlistItem(**row)
+
     def delete(self, ticker) -> bool:
         """Returns True if a row was deleted."""
         with closing(get_connection(self.database_url)) as conn:

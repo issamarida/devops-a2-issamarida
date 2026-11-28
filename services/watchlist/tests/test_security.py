@@ -32,6 +32,7 @@ def test_private_endpoints_need_a_token_but_health_is_public(client):
         assert response.get_json() == {"error": "Sign in to continue."}
     assert client.post("/watchlist", json={"ticker": "AAPL", "name": "Apple"}).status_code == 401
     assert client.delete("/watchlist/AAPL").status_code == 401
+    assert client.patch("/watchlist/AAPL", json={"notes": "x"}).status_code == 401
 
 
 def test_sign_in_answers_with_a_token_and_sets_no_cookie(client, sign_up):
@@ -89,8 +90,10 @@ def test_users_cannot_read_or_delete_each_others_data(client, sign_up):
 
     assert client.get("/watchlist", headers=bob).get_json() == {"items": []}
     assert client.delete("/watchlist/AAPL", headers=bob).status_code == 404
+    assert client.patch("/watchlist/AAPL", json={"notes": "Bob was here"}, headers=bob).status_code == 404
     assert client.get("/api/details/AAPL", headers=bob).status_code == 404
-    assert len(client.get("/watchlist", headers=alice).get_json()["items"]) == 1
+    [kept] = client.get("/watchlist", headers=alice).get_json()["items"]
+    assert kept["notes"] == "Only Alice sees this"
 
     # A forged owner field never changes whose list is written to.
     forged = {"ticker": "MSFT", "name": "Bob only", "owner_id": 1}
@@ -298,6 +301,7 @@ def test_cors_preflight_from_the_ui_is_allowed_without_a_token(client):
     allowed = response.headers["Access-Control-Allow-Headers"].lower()
     assert "authorization" in allowed and "content-type" in allowed
     assert "DELETE" in response.headers["Access-Control-Allow-Methods"]
+    assert "PATCH" in response.headers["Access-Control-Allow-Methods"]
 
 
 def test_cors_headers_are_not_sent_to_any_other_origin(client, sign_up):

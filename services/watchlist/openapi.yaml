@@ -167,6 +167,46 @@ paths:
         default: { $ref: "#/components/responses/OtherError" }
 
   /watchlist/{ticker}:
+    patch:
+      tags: [watchlist]
+      summary: Change an asset's name or note
+      description: >-
+        Send `name`, `notes` or both. A field left out keeps its stored value.
+        The ticker cannot change, because alert rules in the alerts service are
+        keyed on it.
+      operationId: updateItem
+      security: [{ userToken: [] }]
+      parameters:
+        - $ref: "#/components/parameters/Ticker"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100, example: Apple }
+                notes: { type: string, maxLength: 500, example: "Buy below 180" }
+      responses:
+        "200":
+          description: The asset as stored after the change.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Item" }
+        "400":
+          description: Neither field was sent, or a field breaks a rule.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401": { $ref: "#/components/responses/NotSignedIn" }
+        "404":
+          description: The ticker is not on this account's watchlist.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyAttempts" }
+        default: { $ref: "#/components/responses/OtherError" }
     delete:
       tags: [watchlist]
       summary: Remove an asset

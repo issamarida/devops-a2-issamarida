@@ -22,8 +22,21 @@ class DuplicateTickerError(Exception):
     pass
 
 
+class ItemNotFoundError(LookupError):
+    pass
+
+
 def normalize_ticker(ticker: str) -> str:
     return ticker.strip().upper()
+
+
+def check_name_and_notes(name: str, notes: str) -> None:
+    if name == "":
+        raise InvalidWatchlistItemError("Name can't be blank.")
+    if len(name) > 100 or len(notes) > 500:
+        raise InvalidWatchlistItemError(
+            "Use at most 100 characters for the name and 500 for notes."
+        )
 
 
 class WatchlistService:
@@ -39,13 +52,7 @@ class WatchlistService:
             raise InvalidWatchlistItemError(
                 "Ticker must be 1-10 letters, digits or dots."
             )
-        if name == "":
-            raise InvalidWatchlistItemError("Name can't be blank.")
-
-        if len(name) > 100 or len(notes) > 500:
-            raise InvalidWatchlistItemError(
-                "Use at most 100 characters for the name and 500 for notes."
-            )
+        check_name_and_notes(name, notes)
 
         added_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
         try:
@@ -58,6 +65,26 @@ class WatchlistService:
 
     def list_items(self) -> list[WatchlistItem]:
         return self.repository.list_all()
+
+    def update_item(
+        self, ticker: str, name: str | None = None, notes: str | None = None
+    ) -> WatchlistItem:
+        """Changes the name, the notes or both. None keeps the stored value.
+
+        The ticker itself never changes: alert rules in the other service are
+        keyed on it, so a new ticker is a new asset.
+        """
+        ticker = normalize_ticker(ticker)
+        current = self.repository.get_by_ticker(ticker)
+        if current is None:
+            raise ItemNotFoundError(f"{ticker} isn't on the watchlist.")
+        name = current.name if name is None else name.strip()
+        notes = current.notes if notes is None else notes.strip()
+        check_name_and_notes(name, notes)
+        updated = self.repository.update(ticker, name, notes)
+        if updated is None:  # removed by another request in the meantime
+            raise ItemNotFoundError(f"{ticker} isn't on the watchlist.")
+        return updated
 
     def remove_item(self, ticker: str) -> bool:
         return self.repository.delete(normalize_ticker(ticker))
