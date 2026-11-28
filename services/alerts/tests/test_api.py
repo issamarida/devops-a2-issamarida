@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from app.db import DatabaseUnavailable
 from conftest import user_headers
 
 UI_ORIGIN = "http://localhost:8080"
@@ -332,3 +333,17 @@ def test_headers_and_request_size(client):
     assert response.headers["Cache-Control"] == "no-store"
     too_big = client.post("/alerts", json={"ticker": "x" * 20000}, headers=ALICE)
     assert too_big.status_code == 413 and "error" in too_big.get_json()
+
+
+def test_a_database_that_does_not_answer_is_a_clear_503_not_a_500(client, monkeypatch):
+    # What the live system met on 2026-11-28: Azure SQL refused a connection
+    # with 40613 a few seconds after it had first answered.
+    def refuse(url):
+        raise DatabaseUnavailable(40613, b"Database 'alerts' is not currently available.")
+
+    monkeypatch.setattr("app.alerts.repository.get_connection", refuse)
+
+    response = client.get("/alerts", headers=ALICE)
+
+    assert response.status_code == 503
+    assert response.get_json()["retry"] is True

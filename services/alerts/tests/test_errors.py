@@ -5,6 +5,7 @@ import logging
 import pytest
 from flask import Flask
 
+from app.db import DatabaseUnavailable
 from app.errors import install_error_handlers
 
 
@@ -16,6 +17,10 @@ def client():
     @app.get("/boom")
     def boom():
         raise RuntimeError("secret detail from inside the service")
+
+    @app.get("/asleep")
+    def asleep():
+        raise DatabaseUnavailable(40613, b"Database 'stocks' is not currently available.")
 
     return app.test_client()
 
@@ -44,3 +49,19 @@ def test_an_unexpected_error_is_a_json_500_without_details(client, caplog):
     assert "secret detail" not in response.get_data(as_text=True)
     # The details are in the log, where only I can read them.
     assert "secret detail" in caplog.text
+
+
+def test_a_database_that_is_waking_up_is_a_503_worth_trying_again(client, caplog):
+    caplog.set_level(logging.WARNING)
+
+    response = client.get("/asleep")
+
+    assert response.status_code == 503
+    assert response.get_json() == {
+        "error": "The database is not answering. It may be waking up after a quiet hour. "
+        "Try again in a moment.",
+        "retry": True,
+    }
+    # One line with the driver's words, and no stack trace: it is not a bug.
+    assert "40613" in caplog.text
+    assert "Traceback" not in caplog.text

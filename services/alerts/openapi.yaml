@@ -203,7 +203,7 @@ components:
 
   responses:
     OtherError:
-      description: Any error not listed for the endpoint, such as 413 for a body over 16 KB or 500 for a fault on our side. The shape is the same as for every other error.
+      description: Any error not listed for the endpoint, such as 413 for a body over 16 KB, 500 for a fault on our side or 503 with `retry` true when the service's database does not answer, for example while Azure SQL wakes up. The shape is the same as for every other error.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Error" }
@@ -221,6 +221,7 @@ components:
       required: [error]
       properties:
         error: { type: string, description: A sentence that can be shown to the user. }
+        retry: { type: boolean, description: Only on a 503 from a database that does not answer. Asking again in a moment can work, so the UI tries a read again. }
 
     Health:
       type: object

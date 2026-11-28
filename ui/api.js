@@ -4,7 +4,8 @@
 // - Every request has a timeout, so a page never hangs.
 // - On Azure a service with no visitors is stopped, and the first request finds
 //   it asleep (brief section 7.5). A request that is safe to repeat is tried
-//   again for about a minute while the page says the service is starting.
+//   again for about a minute while the page says the service is starting. The
+//   same happens when the service answers that its database is waking up.
 // - The sign-in token is kept for this browser tab only and sent with each request.
 
 // Tests change these two to run without real waiting.
@@ -83,6 +84,9 @@ async function tryOnce(service, path, method, body) {
   // without it comes from Azure in front of a service that is still starting.
   const gateway = response.status >= 502 && response.status <= 504;
   if (gateway && !(data && data.error)) return { reached: false };
+  // Our own 503 with "retry": the service runs, but its database is still
+  // waking up. Asking again soon can work, just as with a service that starts.
+  if (response.status === 503 && data && data.retry === true) return { reached: false, data };
   return { reached: true, status: response.status, data };
 }
 
@@ -115,7 +119,10 @@ export async function call(service, path, options = {}) {
       }
       return answer.data;
     }
-    if (attempt >= waits.length) throw new Unreachable(service);
+    if (attempt >= waits.length) {
+      // The service's own words when it sent some, such as "the database is waking up".
+      throw answer.data ? new ApiError(answer.data.error, 503) : new Unreachable(service);
+    }
     if (options.onWaiting) options.onWaiting(service);
     await sleep(waits[attempt]);
   }
