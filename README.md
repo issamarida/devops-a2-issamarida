@@ -32,7 +32,7 @@ Assignment 2 is in progress. This table is kept honest against the brief.
 | 1a Own Dockerfiles: no `COPY . .`, no secrets in the image, pinned dependencies, non-root user | Done |
 | 1a `docker compose up --build` from a clean clone | Done: database, both services and the UI |
 | 1a Static UI in `ui/`, addresses from `config.js`, served by nginx locally | Done. The pipeline uploads it to the storage static website |
-| 7.5 Cold starts: the services wait for a paused database, the UI handles a sleeping service | Done: retries with backoff at startup, a "starting up" notice and retries in the UI. The first deploy started both services against new databases. A start against a paused database is still to be recorded |
+| 7.5 Cold starts: the services wait for a paused database, the UI handles a sleeping service | Done: retries with backoff at startup, a "starting up" notice and retries in the UI. Recorded on 28 November 2026 against both paused databases, see "A cold start on Azure" below |
 | 7 Initial Azure setup | Done on 26 November 2026 with `infra/setup.sh` |
 | 5 and 7 CD: SHA-tagged images in GHCR, Bicep deploy, UI upload, health check | Done. First successful run on 26 November 2026: [run 45881877630](https://github.com/issamarida/devops-a2-issamarida/actions/runs/45881877630) |
 | 8a `openapi.yaml` per service | Done, and the tests hold every answer to it |
@@ -89,6 +89,7 @@ Every request has a 20 second timeout, so no page hangs.
 |---|---|
 | A service is asleep or still starting (section 7.5) | A notice says it is starting up and can take up to a minute. A read is tried again for about a minute and the page fills in by itself |
 | The sign-in page opens on a sleeping system | It asks `/health` of both services at once to wake them. A sign in sent meanwhile goes through as soon as the service is up |
+| A service runs but its database is waking up | The service answers 503 with `"retry": true`. A read is tried again with the same starting-up notice. A write is sent once and shows the service's message that the database is waking up |
 | A service never answers | The notice becomes an error that names the service. Nothing is left blank without words |
 | Watchlist stopped, price alerts page | Rules and history are listed. Open rules show `unknown` with a notice. The create form is replaced by a line saying why, and comes back by itself |
 | Watchlist stopped, "Check rules now" | The alerts service's own message: the check did not finish and unchecked rules stay active |
@@ -176,6 +177,16 @@ The schema of each service is the list of numbered SQL files in `services/<name>
 - If two copies of a service start at the same moment, a lock makes one wait. Each file still runs once.
 - A line that holds only `GO` splits a file into batches, as in `sqlcmd`. A statement that uses a new column must come after a `GO`.
 - To change the schema, add the next file, for example `002_add_something.sql`. Never edit or delete an old one, and never drop a table to rebuild it.
+
+The files today:
+
+| Service | File | What it does |
+|---|---|---|
+| watchlist | `001_init.sql` | Accounts, sign-in limits, the tracked assets and the health row |
+| alerts | `001_init.sql` | Rules, their history and the health row |
+| alerts | `002_add_fired_at.sql` | Adds `alert_rules.fired_at` to a table that already holds rules. It fills the column for every rule that has already fired from its row in `alert_events`, and leaves it empty for the rest. No row is dropped or rebuilt |
+
+`services/alerts/tests/test_migrations.py` builds a database as it was before 002, with a waiting rule and a fired one, applies 002 and checks that every row and every event is still there and that only the fired rule got its time.
 
 ## API
 
@@ -307,17 +318,17 @@ ruff check services
 sh db/test-db.sh down
 ```
 
-Verified on 26 November 2026: watchlist 281 tests and alerts 256 tests, both at 100% statement coverage of their measured modules. Coverage below 70% fails the run. As in Assignment 1 the thin route files and `create_app` are left out of the measure and are exercised through the API tests instead.
+Verified on 28 November 2026: watchlist 284 tests and alerts 261 tests, both at 100% statement coverage of their measured modules. Coverage below 70% fails the run. As in Assignment 1 the thin route files and `create_app` are left out of the measure and are exercised through the API tests instead.
 
 No test touches the internet. Finnhub is mocked. The cross-seam tests in `services/alerts/tests` replace the watchlist service with `StubWatchlist`, a real HTTP server on localhost that checks the service token as the real one does. The tests stop it, slow it down and make it answer nonsense to prove the answers in the table above.
 
-The UI has its own small tests in `ui-tests/`, 21 of them. They run on Node's built-in test runner, version 22.12 or newer, with no `package.json` and nothing to install:
+The UI has its own small tests in `ui-tests/`, 23 of them. They run on Node's built-in test runner, version 22.12 or newer, with no `package.json` and nothing to install:
 
 ```sh
 node --test "ui-tests/*.test.mjs"
 ```
 
-They replace `fetch` with a fake and cover `ui/api.js`: the address comes from `config.js`, every request has a timeout, a read is retried while a service starts, a write is sent once, a 503 the service wrote itself is shown and not retried, and a refused token returns to sign in. The pages themselves have no automated browser test in the repository. On 24 November 2026 they were driven once in a headless browser against both running services, including each row of the table under "What a user sees when something is down".
+They replace `fetch` with a fake and cover `ui/api.js`: the address comes from `config.js`, every request has a timeout, a read is retried while a service starts, a write is sent once, a 503 the service wrote itself is shown and not retried unless it says `"retry": true`, and a refused token returns to sign in. The pages themselves have no automated browser test in the repository. On 24 November 2026 they were driven once in a headless browser against both running services, including each row of the table under "What a user sees when something is down".
 
 CI in `.github/workflows/ci.yml` runs the linter and both test suites on every push and pull request, against a SQL Server container it starts with `db/test-db.sh`. A second job validates `system.yaml` against `system.schema.json` and each `openapi.yaml` against the OpenAPI specification, and compiles `infra/main.bicep` with every linter warning counted as a failure. A third job runs the UI tests and fails if a file in `ui/` other than `config.js` names a service address. The last job runs `docker compose up --build`, so a failed image build fails the pipeline. It then runs `db/init.sql` a second time, runs `db/check-logins.sh`, checks that both `/health` answers carry the commit, that the UI is served and both addresses in its `config.js` answer, that each service sends the CORS header to the UI's address and to no other, and that neither container runs as root. CI never connects to Azure.
 
@@ -379,6 +390,25 @@ After the first deploy, against the live addresses:
 - A test account registered, signed in, added AAPL and got a live Finnhub quote. A rule on AAPL was created, which made the alerts service ask the watchlist service across the seam.
 - Five registrations from one machine, each with a different made-up `X-Forwarded-For`, were followed by 429. The proxy handling counts the real address.
 - The resource group holds nine resources: the storage account, the SQL server with its `master` and the two databases, the identity, the environment and the two apps. There is no Log Analytics workspace.
+
+### A cold start on Azure, 28 November 2026
+
+Nobody had used the app for two days. Both databases showed `Paused` and both apps had no replica. Then:
+
+| Time (UTC) | What happened |
+|---|---|
+| 20:29:17 | First `GET /health` on watchlist. The container starts |
+| 20:29:36 and 20:29:53 | Watchlist log: `The database did not answer (try 1 ...)`, then try 2, each a DB-Lib connection timeout |
+| 20:29:49 | Container Apps answers the first request with 503 `App port is not ready` after 31 seconds, as section 7.5 says it may |
+| 20:30:07 | Watchlist log: `The database answered after 3 tries`, then `No new migration to apply` |
+| 20:30:13 | `GET /health` answers 200, 55 seconds after the first request |
+| 20:30:15 | The alerts page opens while the alerts app and its database are still asleep |
+| 20:30:36 | The page shows "The price alerts service is starting up ... Trying again…" |
+| 20:30:59 | Alerts log: `The database answered after 3 tries` |
+| 20:31:06 | `GET /alerts` met error 40613, `Database ... is not currently available`, after the startup wait had already reached the database, and answered 500 |
+| 20:31:26 | The page's next refresh loads the rules, 71 seconds after it opened |
+
+The 500 at 20:31:06 was a gap: for 20 seconds the page showed an error instead of the starting-up notice. Since 28 November a connection that cannot be opened answers 503 with `"retry": true`, and the page keeps trying with its notice.
 
 ### Reading the logs on Azure
 

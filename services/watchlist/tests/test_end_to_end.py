@@ -7,6 +7,7 @@ import jwt
 
 from app import create_app
 from app.config import load_config
+from app.db import DatabaseUnavailable
 from conftest import TEST_TOKEN_SECRET
 
 
@@ -177,3 +178,19 @@ def test_rejected_finnhub_key_gives_null_and_not_a_made_up_price(monkeypatch, si
         body = real.get("/internal/snapshot?tickers=AAPL", headers=service_headers()).get_json()
 
     assert body["prices"] == {"AAPL": None}
+
+
+def test_a_database_that_does_not_answer_is_a_clear_503_not_a_500(client, sign_up, monkeypatch):
+    # What the live system met on 2026-11-28: Azure SQL refused a connection
+    # with 40613 a few seconds after it had first answered.
+    alice = sign_up("alice")
+
+    def refuse(url):
+        raise DatabaseUnavailable(40613, b"Database 'watchlist' is not currently available.")
+
+    monkeypatch.setattr("app.watchlist.repository.get_connection", refuse)
+
+    response = client.get("/watchlist", headers=alice)
+
+    assert response.status_code == 503
+    assert response.get_json()["retry"] is True

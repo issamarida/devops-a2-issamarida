@@ -46,6 +46,13 @@ def test_fire_rule_deactivates_and_logs_one_event(repo):
     assert events[0]["condition"] == "above"
     assert events[0]["threshold"] == 200.0
     assert events[0]["observed_price"] == 201.5
+    # The rule says when it fired: the same moment as its event (migration 002).
+    assert rule["fired_at"] == events[0]["triggered_at"]
+    assert repo.get_rule(rule_id)["fired_at"] == events[0]["triggered_at"]
+
+
+def test_a_rule_that_has_not_fired_has_no_fired_at(repo):
+    assert repo.get_rule(repo.add_rule("AAPL", "above", 200.0))["fired_at"] is None
 
 
 def test_second_fire_returns_false_and_adds_no_event(repo):

@@ -1,5 +1,6 @@
 """The migration runner against a real SQL Server (brief section 4)."""
 
+import shutil
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from threading import Barrier
@@ -174,3 +175,34 @@ def test_the_log_names_every_file_it_applies_and_says_when_there_is_none(
         "Applied migration 001_create_things.sql",
         "No new migration to apply",
     ]
+
+
+# This service's own migrations, on data like the live database held before 002
+
+
+RULE_COLUMNS = "id, owner_id, rule_token, ticker, condition, threshold, is_active, created_at"
+
+
+def test_002_fills_fired_at_from_the_history_and_keeps_every_row(empty_database, folder):
+    # The database as it was on Azure before 002: only 001 has run, and it holds
+    # one rule that is still waiting and one that has already fired.
+    shutil.copy(MIGRATIONS / "001_init.sql", folder / "001_init.sql")
+    apply_migrations(empty_database, folder)
+    query(empty_database, """
+        INSERT INTO alert_rules (owner_id, rule_token, ticker, condition, threshold, is_active, created_at)
+        VALUES (7, REPLICATE('a', 32), 'AAPL', 'above', 100000, 1, '2026-11-26T19:16:56+00:00'),
+               (7, REPLICATE('b', 32), 'AAPL', 'above', 1, 0, '2026-11-28T20:40:00+00:00');
+        INSERT INTO alert_events (owner_id, rule_id, ticker, condition, threshold, observed_price, triggered_at)
+        VALUES (7, 2, 'AAPL', 'above', 1, 234.5, '2026-11-28T20:41:00+00:00');
+    """)
+    before = query(empty_database, f"SELECT {RULE_COLUMNS} FROM alert_rules ORDER BY id")
+    events_before = query(empty_database, "SELECT * FROM alert_events ORDER BY id")
+
+    assert apply_migrations(empty_database, MIGRATIONS) == ["002_add_fired_at.sql"]
+
+    assert query(empty_database, f"SELECT {RULE_COLUMNS} FROM alert_rules ORDER BY id") == before
+    assert query(empty_database, "SELECT * FROM alert_events ORDER BY id") == events_before
+    fired_at = query(empty_database, "SELECT fired_at FROM alert_rules ORDER BY id")
+    assert [row["fired_at"] for row in fired_at] == [None, "2026-11-28T20:41:00+00:00"]
+    # A second start changes nothing.
+    assert apply_migrations(empty_database, MIGRATIONS) == []

@@ -15,6 +15,8 @@ def rule_json(rule) -> dict:
         "condition": rule["condition"],
         "threshold": rule["threshold"],
         "created_at": rule["created_at"],
+        # When it fired, or None. Migration 002 added the column.
+        "fired_at": rule["fired_at"],
         # active, dormant, fired, or unknown when the watchlist did not answer
         "status": rule["status"],
     }

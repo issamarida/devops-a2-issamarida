@@ -169,6 +169,32 @@ test("a GET with retry off is asked once, for the loops that ask again anyway", 
   assert.equal(requests.length, 1);
 });
 
+// The service runs, but Azure SQL refused it for a moment (error 40613).
+const databaseWaking = () =>
+  json(503, { error: "The database is not answering. It may be waking up after a quiet hour. Try again in a moment.", retry: true });
+
+test("a GET that finds the database waking up is tried again, with the starting notice", async () => {
+  const waited = [];
+  serviceAnswers(databaseWaking, () => json(200, { rules: [] }));
+
+  const body = await call("alerts", "/alerts", { onWaiting: (service) => waited.push(service) });
+
+  assert.deepEqual(body, { rules: [] });
+  assert.deepEqual(waited, ["alerts"]);
+});
+
+test("a POST that finds the database waking up is sent once and shows the service's words", async () => {
+  serviceAnswers(databaseWaking);
+
+  await assert.rejects(call("alerts", "/alerts", { method: "POST", body: {} }), (error) => {
+    assert.ok(error instanceof ApiError);
+    assert.equal(error.status, 503);
+    assert.match(error.message, /waking up/);
+    return true;
+  });
+  assert.equal(requests.length, 1);
+});
+
 // --- Partial failure (brief section 3) --------------------------------------
 
 test("a 503 that the service wrote itself is shown, not retried", async () => {

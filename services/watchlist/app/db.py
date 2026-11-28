@@ -18,6 +18,15 @@ DatabaseError = pymssql.Error
 # The one raised when a row breaks a UNIQUE or CHECK rule.
 IntegrityError = pymssql.IntegrityError
 
+
+class DatabaseUnavailable(pymssql.OperationalError):
+    """No connection could be opened: the database is paused, waking up or gone.
+
+    It is still a DatabaseError, so /health and the startup wait treat it as
+    before. A request that meets it answers 503 and says it is worth trying
+    again (app.errors), instead of a 500.
+    """
+
 # How long to wait for SQL Server to accept the login, and for one query.
 LOGIN_TIMEOUT_SECONDS = 15
 QUERY_TIMEOUT_SECONDS = 15
@@ -62,16 +71,26 @@ def parse_database_url(url) -> dict:
 
 
 def get_connection(database_url):
-    """A new connection. Rows come back as dicts and nothing is saved until commit()."""
-    return pymssql.connect(
-        **parse_database_url(database_url),
-        as_dict=True,
-        login_timeout=LOGIN_TIMEOUT_SECONDS,
-        timeout=QUERY_TIMEOUT_SECONDS,
-        # Azure SQL only accepts encrypted connections. The local server
-        # supports them too, so the same setting is used everywhere.
-        encryption="require",
-    )
+    """A new connection. Rows come back as dicts and nothing is saved until commit().
+
+    Raises DatabaseUnavailable when the connection cannot be opened. Azure SQL
+    can still refuse a connection for a few seconds after it first answered
+    (error 40613, seen on the live system on 2026-11-28), so this happens even
+    after the startup wait.
+    """
+    settings = parse_database_url(database_url)
+    try:
+        return pymssql.connect(
+            **settings,
+            as_dict=True,
+            login_timeout=LOGIN_TIMEOUT_SECONDS,
+            timeout=QUERY_TIMEOUT_SECONDS,
+            # Azure SQL only accepts encrypted connections. The local server
+            # supports them too, so the same setting is used everywhere.
+            encryption="require",
+        )
+    except DatabaseError as error:
+        raise DatabaseUnavailable(*error.args) from error
 
 
 def check_database(database_url) -> None:

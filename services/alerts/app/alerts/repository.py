@@ -107,15 +107,17 @@ class AlertRepository:
         """Deactivate the rule and log an event in one transaction.
 
         Returns False if the rule was already inactive, so a rule only fires once.
+        On success the rule's fired_at is set here too, so the caller can show it.
         """
+        fired_at = utc_now()
         with closing(get_connection(self.database_url)) as conn:
             cursor = conn.cursor()
             # The UPDATE locks the row. If two threads try at the same moment,
             # the second one waits, then finds is_active = 0 and changes nothing.
             cursor.execute(
-                "UPDATE alert_rules SET is_active = 0 WHERE id = %s AND is_active = 1 "
-                "AND owner_id = %s AND rule_token = %s",
-                (rule["id"], self.owner_id, rule["rule_token"]),
+                "UPDATE alert_rules SET is_active = 0, fired_at = %s"
+                " WHERE id = %s AND is_active = 1 AND owner_id = %s AND rule_token = %s",
+                (fired_at, rule["id"], self.owner_id, rule["rule_token"]),
             )
             if cursor.rowcount == 0:
                 return False
@@ -129,13 +131,15 @@ class AlertRepository:
                     rule["condition"],
                     rule["threshold"],
                     observed_price,
-                    utc_now(),
+                    # The same moment as fired_at on the rule.
+                    fired_at,
                     self.owner_id,
                 ),
             )
             # Both changes are saved here together. If the INSERT fails, the
             # connection closes without a commit and the rule stays active.
             conn.commit()
+        rule["fired_at"] = fired_at
         return True
 
 

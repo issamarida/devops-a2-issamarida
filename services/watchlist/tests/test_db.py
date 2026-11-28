@@ -7,6 +7,7 @@ import pytest
 from app import db
 from app.db import (
     DatabaseError,
+    DatabaseUnavailable,
     check_database,
     get_connection,
     parse_database_url,
@@ -126,3 +127,13 @@ def test_the_last_error_is_raised_when_the_database_never_answers(caplog):
 def test_the_waits_add_up_to_more_than_a_database_resume():
     # Azure takes up to about a minute to resume. Wait longer than that.
     assert sum(db.STARTUP_WAITS_SECONDS) >= 75
+
+
+def test_a_connection_that_cannot_be_opened_is_database_unavailable():
+    # Nothing listens on port 1, so the connection is refused at once.
+    with pytest.raises(DatabaseUnavailable) as caught:
+        get_connection("mssql+pymssql://someone:not-a-password@127.0.0.1:1/stocks")
+
+    # Still a DatabaseError, so /health and the startup wait handle it as before.
+    assert isinstance(caught.value, DatabaseError)
+    assert "not-a-password" not in str(caught.value)

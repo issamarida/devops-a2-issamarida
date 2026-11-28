@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from app.db import DatabaseUnavailable
 from conftest import user_headers
 
 UI_ORIGIN = "http://localhost:8080"
@@ -70,7 +71,8 @@ def test_a_rule_is_created_checked_and_lands_in_the_history(client, stub):
     assert created.status_code == 201
     rule = created.get_json()
     assert rule["status"] == "active" and rule["ticker"] == "AAPL"
-    assert set(rule) == {"id", "ticker", "condition", "threshold", "created_at", "status"}
+    assert set(rule) == {"id", "ticker", "condition", "threshold", "created_at", "fired_at", "status"}
+    assert rule["fired_at"] is None
 
     checked = client.post("/alerts/evaluate", headers=ALICE)
 
@@ -84,6 +86,10 @@ def test_a_rule_is_created_checked_and_lands_in_the_history(client, stub):
     assert history["events"][0]["observed_price"] == 200.0
     assert history["events"][0]["rule_id"] == rule["id"]
     assert statuses(client) == ["fired"]
+    # The rule says when it fired, in the check's answer and in the list.
+    fired_at = history["events"][0]["triggered_at"]
+    assert body["fired"][0]["fired_at"] == fired_at
+    assert client.get("/alerts", headers=ALICE).get_json()["rules"][0]["fired_at"] == fired_at
 
 
 def test_each_operation_is_one_request_and_only_a_check_asks_for_prices(client, stub):
@@ -332,3 +338,17 @@ def test_headers_and_request_size(client):
     assert response.headers["Cache-Control"] == "no-store"
     too_big = client.post("/alerts", json={"ticker": "x" * 20000}, headers=ALICE)
     assert too_big.status_code == 413 and "error" in too_big.get_json()
+
+
+def test_a_database_that_does_not_answer_is_a_clear_503_not_a_500(client, monkeypatch):
+    # What the live system met on 2026-11-28: Azure SQL refused a connection
+    # with 40613 a few seconds after it had first answered.
+    def refuse(url):
+        raise DatabaseUnavailable(40613, b"Database 'alerts' is not currently available.")
+
+    monkeypatch.setattr("app.alerts.repository.get_connection", refuse)
+
+    response = client.get("/alerts", headers=ALICE)
+
+    assert response.status_code == 503
+    assert response.get_json()["retry"] is True

@@ -18,8 +18,9 @@ DOCUMENT = yaml.safe_load(DOCUMENT_PATH.read_text())
 
 METHODS = ("get", "post", "put", "patch", "delete")
 # Any endpoint can give these, and the document covers them with "default":
-# 413 is a body over 16 KB and 500 is a fault on our side.
-GENERAL_ERRORS = (413, 500)
+# 413 is a body over 16 KB, 500 is a fault on our side and 503 is a database
+# that does not answer, for example while Azure SQL wakes up.
+GENERAL_ERRORS = (413, 500, 503)
 
 PYTHON_TYPES = {
     "object": dict,
