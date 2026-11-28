@@ -70,7 +70,7 @@ Read back through the live API before (20:41, version `c695455`) and after (20:4
 
 Figure 4c. The live alerts page before (left) and after (right) the deploy. The same two rules and the same event remain, and the fired rule now shows when it fired, a value 002 filled in from the existing history.
 
-The same file was rehearsed first on a local compose database holding rules (applied once, then `No new migration to apply` after a restart), and `test_migrations.py` builds a database as it was before 002 and checks every row survives.
+I repeated it locally with the same two images from GHCR on a fresh database: the old image fired a rule through its real code, against a stand-in for `/internal/snapshot` with a fixed price because this network blocks Finnhub, then the new image logged `Applied migration 002_add_fired_at.sql`, the fired rule got its event's time, the waiting one kept NULL, and a restart logged `No new migration to apply`. `test_migrations.py` checks the same in CI on every push.
 
 ## 4. Cold starts and partial failure
 

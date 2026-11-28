@@ -189,6 +189,8 @@ The files today:
 
 `services/alerts/tests/test_migrations.py` builds a database as it was before 002, with a waiting rule and a fired one, applies 002 and checks that every row and every event is still there and that only the fired rule got its time.
 
+On 28 November 2026 it was also rehearsed with the images CD had deployed. On a fresh local database, `alerts:c695455…` (001 only) fired a rule through its own code against a stand-in for `/internal/snapshot` with a fixed price. Then `alerts:ad4f32c…` started on the same database, logged `Applied migration 002_add_fired_at.sql`, gave the fired rule its event's time and left the waiting one empty. A restart logged `No new migration to apply`.
+
 ## API
 
 Every request and answer is JSON. Errors are always `{"error": "..."}`. Apart from `/health` and the two `/auth` endpoints, a request needs the header `Authorization: Bearer <token>` with the token from sign in.
@@ -431,7 +433,7 @@ The first shows the service's own lines, one per request. The second shows start
 
 ## Documents
 
-- `ADR.md`: the decisions, including ADR-6 on the split.
+- `ADR.md`: the decisions, 1 to 5 from Assignment 1 and 6 to 10 from Assignment 2: the split, data and migrations, hosting on Azure, the pipeline and tests, and the gateway that was deliberately not built.
 - `AI_USAGE.md`: every AI session and what it produced.
 - `docs/REPORT.md` and `docs/REPORT.pdf`: the Assignment 2 report. `docs/diagrams/` holds its Mermaid sources and images, and `docs/evidence/` the screenshots it shows. The Assignment 1 report is kept in `docs/assignment-1/`.
 - `system.yaml`: the whole system in the course's format: services, variables, the call across the seam and the Azure resources.
