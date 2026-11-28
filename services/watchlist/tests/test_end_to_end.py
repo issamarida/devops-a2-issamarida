@@ -57,6 +57,40 @@ def test_watchlist_errors_have_their_own_status_codes(client, sign_up):
     assert missing.status_code == 404 and missing.get_json() == {"error": "TSLA isn't on the watchlist."}
 
 
+def test_an_assets_name_and_note_can_be_edited_after_it_is_added(client, sign_up):
+    alice = sign_up("alice")
+    added = client.post(
+        "/watchlist", json={"ticker": "AAPL", "name": "Apple", "notes": "first"}, headers=alice
+    ).get_json()
+
+    edited = client.patch("/watchlist/aapl", json={"notes": "Buy below 180"}, headers=alice)
+
+    assert edited.status_code == 200
+    assert edited.get_json() == {**added, "notes": "Buy below 180"}
+    assert client.get("/watchlist", headers=alice).get_json() == {"items": [edited.get_json()]}
+
+    renamed = client.patch("/watchlist/AAPL", json={"name": "Apple Inc."}, headers=alice)
+    assert renamed.get_json()["name"] == "Apple Inc."
+    assert renamed.get_json()["notes"] == "Buy below 180"
+
+
+def test_editing_an_asset_refuses_bad_input_and_writes_nothing(client, sign_up):
+    alice = sign_up("alice")
+    add(client, alice, "AAPL", "Apple")
+
+    nothing = client.patch("/watchlist/AAPL", json={"ticker": "MSFT"}, headers=alice)
+    not_json = client.patch("/watchlist/AAPL", data="notes", headers=alice)
+    blank = client.patch("/watchlist/AAPL", json={"name": "  "}, headers=alice)
+    missing = client.patch("/watchlist/TSLA", json={"notes": "x"}, headers=alice)
+
+    assert nothing.status_code == 400 and "Send a name, a note or both" in nothing.get_json()["error"]
+    assert not_json.status_code == 400
+    assert blank.status_code == 400 and blank.get_json() == {"error": "Name can't be blank."}
+    assert missing.status_code == 404 and missing.get_json() == {"error": "TSLA isn't on the watchlist."}
+    [item] = client.get("/watchlist", headers=alice).get_json()["items"]
+    assert (item["ticker"], item["name"], item["notes"]) == ("AAPL", "Apple", "")
+
+
 # Prices for the browser
 
 

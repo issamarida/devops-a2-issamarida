@@ -29,6 +29,9 @@ function drawAssets(items) {
     row.querySelector("[data-text='added']").textContent = "Added " + item.added_at.slice(0, 10);
     // quotes.js fills every cell that names a ticker.
     for (const cell of row.querySelectorAll("[data-field]")) cell.dataset.quote = item.ticker;
+    const edit = row.querySelector("[data-edit]");
+    edit.setAttribute("aria-label", "Edit " + item.ticker);
+    edit.addEventListener("click", () => openEditor(item));
     const remove = row.querySelector("[data-remove]");
     remove.setAttribute("aria-label", "Remove " + item.ticker);
     remove.addEventListener("click", () => removeAsset(item.ticker));
@@ -81,6 +84,49 @@ async function removeAsset(ticker) {
   }
 }
 
+// Editing an asset's name or note. The dialog sends only what changed, with
+// PATCH, and the ticker never changes because alert rules are keyed on it.
+const editor = document.querySelector("[data-edit-dialog]");
+const editForm = document.querySelector("[data-edit-form]");
+let editing = null;
+
+function openEditor(item) {
+  editing = item;
+  editor.querySelector("[data-edit-ticker]").textContent = item.ticker;
+  editForm.elements.name.value = item.name;
+  editForm.elements.notes.value = item.notes;
+  editor.showModal();
+  editForm.elements.notes.focus();
+}
+
+async function saveEdit(event) {
+  event.preventDefault();
+  const changes = {};
+  for (const field of ["name", "notes"]) {
+    const value = editForm.elements[field].value.trim();
+    if (value !== editing[field]) changes[field] = value;
+  }
+  if (Object.keys(changes).length === 0) {
+    editor.close();
+    return;
+  }
+  const button = editForm.querySelector("button[type=submit]");
+  button.disabled = true;
+  try {
+    const item = await call("watchlist", "/watchlist/" + encodeURIComponent(editing.ticker), {
+      method: "PATCH",
+      body: changes,
+    });
+    editor.close();
+    flash("success", `${item.ticker} was updated.`);
+    await loadAssets();
+  } catch (error) {
+    flash("error", errorText(error));
+    editor.close();
+  }
+  button.disabled = false;
+}
+
 // Ticker suggestions while typing. They come from the watchlist service and
 // are optional: without them the form works the same.
 function startSearch() {
@@ -131,6 +177,8 @@ function alertsDown() {
 async function start() {
   if (!startPage()) return;
   form.addEventListener("submit", addAsset);
+  editForm.addEventListener("submit", saveEdit);
+  editor.querySelector("[data-edit-cancel]").addEventListener("click", () => editor.close());
   // The button starts disabled in the HTML, so a click before this script has
   // loaded cannot send the form the browser's own way, which the page's
   // security policy blocks. It works from here on.

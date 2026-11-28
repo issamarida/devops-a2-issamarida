@@ -7,6 +7,7 @@ from flask import Blueprint, request
 from app.watchlist.service import (
     DuplicateTickerError,
     InvalidWatchlistItemError,
+    ItemNotFoundError,
 )
 
 
@@ -20,6 +21,13 @@ def text(body, name) -> str:
     """A JSON field as text. Anything that is not text counts as empty."""
     value = body.get(name) if isinstance(body, dict) else None
     return value if isinstance(value, str) else ""
+
+
+def optional_text(body, name) -> str | None:
+    """A JSON field that may be left out. None means keep the stored value."""
+    if not isinstance(body, dict) or name not in body:
+        return None
+    return text(body, name)
 
 
 def create_watchlist_blueprint(get_service) -> Blueprint:
@@ -41,6 +49,21 @@ def create_watchlist_blueprint(get_service) -> Blueprint:
         except DuplicateTickerError as error:
             return {"error": str(error)}, 409
         return item_json(item), 201
+
+    @bp.patch("/watchlist/<ticker>")
+    def update_item(ticker):
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or not ({"name", "notes"} & body.keys()):
+            return {"error": "Send a name, a note or both to change."}, 400
+        try:
+            item = get_service().update_item(
+                ticker, optional_text(body, "name"), optional_text(body, "notes")
+            )
+        except InvalidWatchlistItemError as error:
+            return {"error": str(error)}, 400
+        except ItemNotFoundError as error:
+            return {"error": str(error)}, 404
+        return item_json(item)
 
     @bp.delete("/watchlist/<ticker>")
     def delete_item(ticker):
