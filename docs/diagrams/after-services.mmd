@@ -1,0 +1,29 @@
+%% Assignment 2: two services, the seam between them, one database each.
+flowchart LR
+    browser["Browser<br/>static UI: HTML + JS modules<br/>addresses from config.js"]
+    subgraph W["watchlist container · :8001"]
+        direction TB
+        wauth["/auth: accounts, sign in<br/>signs JWT with TOKEN_SECRET"]
+        witems["/watchlist · /api/quotes · /api/search"]
+        wsnap["GET /internal/snapshot<br/>watched tickers + prices<br/>only for the 1-minute service token"]
+        wmarket["Finnhub adapters<br/>REST cache + WebSocket"]
+    end
+    subgraph A["alerts container · :8002"]
+        direction TB
+        aroutes["/alerts · /alerts/events · /alerts/evaluate<br/>checks the JWT itself"]
+        apoll["poller thread, every 15 s"]
+        aclient["RemoteWatchlist<br/>implements WatchlistReader + PriceSource<br/>timeout 3 s"]
+        aroutes --> aclient
+        apoll --> aclient
+    end
+    wdb[("watchlist DB<br/>login watchlist_user")]
+    adb[("alerts DB<br/>login alerts_user")]
+    fin["Finnhub"]
+    browser -- "HTTPS + CORS<br/>Bearer JWT" --> wauth & witems
+    browser -- "HTTPS + CORS<br/>Bearer JWT" --> aroutes
+    aclient == "THE SEAM: one HTTP GET per check<br/>WATCHLIST_URL · down → status unknown, 503 on create/check" ==> wsnap
+    W --> wdb
+    A --> adb
+    wmarket --> fin
+    classDef svc fill:#e9f3ee,stroke:#4c8c6b,color:#182337
+    class W,A svc

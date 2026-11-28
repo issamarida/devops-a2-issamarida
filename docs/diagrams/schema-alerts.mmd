@@ -1,0 +1,34 @@
+%% services/alerts/migrations: 001_init.sql, 002_add_fired_at.sql
+erDiagram
+    alert_rules {
+        INT id PK "IDENTITY"
+        INT owner_id "from the JWT"
+        NCHAR_32 rule_token
+        NVARCHAR_10 ticker "plain text, no FK across the seam"
+        NVARCHAR_5 condition "above or below"
+        FLOAT threshold "greater than 0"
+        BIT is_active
+        NVARCHAR_32 created_at
+        NVARCHAR_32 fired_at "002: NULL until it fires"
+    }
+    alert_events {
+        INT id PK "IDENTITY"
+        INT owner_id
+        INT rule_id FK "ON DELETE SET NULL"
+        NVARCHAR_10 ticker "copied from the rule"
+        NVARCHAR_5 condition
+        FLOAT threshold
+        FLOAT observed_price
+        NVARCHAR_32 triggered_at
+    }
+    health_check {
+        INT id PK "always 1"
+        DATETIME2 checked_at
+    }
+    schema_migrations {
+        INT version PK
+        NVARCHAR_200 name
+        NCHAR_64 checksum
+        DATETIME2 applied_at
+    }
+    alert_rules |o--o{ alert_events : "fired as"

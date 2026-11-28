@@ -1,88 +1,103 @@
-# Stock watchlist and price alerts
+# Stock watchlist and price alerts: split, shipped and operated
 
-Assignment 1 report | Issam Arida | 4 October 2026
+Assignment 2 report | Issam Arida (iaiarida.ieu2024) | 28 November 2026
 
-Repository: https://github.com/issamarida/devops-a1-issamarida
-
-## 1. Problem, users and scope
-
-The app is for retail investors who follow a handful of US stocks next to a job or their studies. They can't watch a chart all day. They want a private list of the stocks they follow with a note on why, and they want to know when a price crosses a level they care about.
-
-I sized it for a small pilot: up to 50 accounts on one instance, each with up to 30 tracked assets and 100 alert rules. Those numbers are the configurable defaults in `app/config.py`. Each investor has a private account so nobody can read or change another person's notes or rules.
-
-There are two business domains. **Watchlist** owns the tracked assets and their notes. **Alerts** owns one-shot threshold rules ("AAPL above 200") and an immutable history of every rule that fired. Both persist to SQLite. Authentication and the market data adapters are supporting infrastructure around the two domains and are not counted as domains.
-
-## 2. Development process and SMART goals
-
-I followed an iterative and incremental lifecycle. Each increment was a vertical slice that ran end to end before the next one started: first the scaffold and the deployment contract, then the watchlist, then alerts, then the price adapters with the background poller, then tests and documentation. This suited one developer with one week. A waterfall plan would have frozen the domain boundary on day one, and I revised that boundary twice. Scrum assumes a team with sprint ceremonies, which a solo project can't use.
-
-| Goal (specific and measurable) | Deadline | Outcome |
-|---|---|---|
-| Both domains read and write SQLite end to end | 1 Oct | Met on 30 Sep |
-| At least 70% coverage of core logic with pytest-cov | 1 Oct | Met: 100% on the first measured run |
-| `python app.py` on an empty `DATA_DIR` is healthy within 5 seconds | 2 Oct | Met and enforced by a contract test |
-| Five ADRs across at least three commit dates | 2 Oct | Met: 28 Sep, 30 Sep and 1 Oct |
-
-What went less well was pacing. The repository was created on 23 September but real work started on 28 September, so ten commits landed on 30 September alone, and a few early commit messages ("update", "init") don't meet the brief's standard. The model did what it is meant to do when requirements changed late. On 3 October a review against my own target users showed that one shared anonymous watchlist was wrong for real investors, so I added private accounts and fixed a race condition in rule firing. I also replaced simulated prices with live Finnhub data. On 4 October the watchlist became a real-time dashboard. Each change was recorded as a dated revision inside the existing ADRs, because the brief asks for exactly five entries.
-
-The history has 33 commits across 8 calendar days, and GitHub shows pushes on 7 different days. The busiest day holds 30% of all commits, under the 40% limit. Larger changes went through `feature/*` branches into `develop` and then `main`.
-
-## 3. Architecture
-
-![Architecture overview](diagrams/architecture.png)
-
-Figure 1. Component view. Green boxes are the two business domains. Solid arrows are runtime calls, dotted arrows are dependency wiring and interface conformance.
-
-**Layering.** Each domain is split into routes (HTTP parsing), a service (validation and business rules) and a repository (parameterised SQL). A repository opens one short-lived SQLite connection per call, so the request threads and the background threads never share a connection.
-
-**The seam (ports and adapters).** Alerts needs two facts from outside its boundary: whether a ticker is on the investor's watchlist, and its current price. I expressed those as two interfaces in `app/ports.py`, `WatchlistReader` and `PriceSource`. Alerts depends only on these abstractions, which is dependency inversion. `WatchlistService` and `LivePrices` satisfy them structurally without inheriting from them. `create_app` is the single composition root that binds concrete classes to the interfaces, scoped to the signed-in account. An architecture test parses every import under `app/` with Python's `ast` module and fails the build if a domain imports the other domain or the market adapters. To extract alerts as a service in Assignment 2, `WatchlistReader` becomes an HTTP client and alerts takes its two tables and the poller with it. The service code stays as it is. Identity propagation and network failure handling would be the new work.
-
-**Concurrency model.** Everything runs in one process. `app.py` starts waitress plus three daemon threads: the alert poller, which evaluates every account's active rules every 5 seconds, and two threads that maintain one WebSocket subscription to Finnhub. `create_app` never starts a thread, so tests construct the whole application without side effects.
-
-**Real-time data path.** The server keeps the latest trade per subscribed ticker in memory. `LivePrices` returns a trade less than 60 seconds old, and otherwise falls back to a REST quote behind a TTL cache. Every REST call goes through one rolling budget of 50 calls per minute, below Finnhub's free limit of 60. Ten of those calls are reserved for quotes, so dashboard lookups can never starve the alert engine. Pages poll `/api/quotes` once a second. The response carries prices, day range, a sparkline built from streamed trades, the market session and the newest alert event, so a rule fired by the poller appears on screen within a second. I chose short polling over server-sent events because each open stream would pin one of waitress's worker threads.
-
-**Security boundary.** The API key lives only in the server environment. REST calls send it in a header, a logging filter redacts it and the browser never contacts Finnhub. Passwords are hashed with scrypt, sessions are revocable and stored as SHA-256 digests, and every POST requires a CSRF token. A nonce-based Content Security Policy limits scripts and network requests to this origin. Login and write rate limits are stored in SQLite so they survive restarts.
-
-## 4. Data model
-
-![Database schema](diagrams/schema.png)
-
-Figure 2. The five tables in `DATA_DIR/app.db`. The dashed link between the domains is logical only.
-
-The schema decision that matters most (ADR-3) is how the two domains relate. `alert_rules.ticker` is plain text with no foreign key to `watchlist_items`, and no query joins across the domains. Each domain's tables can move to a separate database without a schema change. The trade-off is that a rule can outlive its asset: removing a ticker makes its rules **dormant**, and adding it back reactivates them.
-
-`alert_events` is a snapshot table. When a rule fires, the event copies the ticker, condition, threshold, observed price and UTC timestamp, and `rule_id` is set to NULL by `ON DELETE SET NULL` if the rule is later deleted. History stays complete and readable without a join, at the cost of some denormalisation.
-
-Firing is atomic and idempotent. `fire_rule` opens a `BEGIN IMMEDIATE` transaction, which takes SQLite's write lock up front. It deactivates the rule only if it is still active and its random `rule_token` still matches, then inserts the event in the same transaction. Two concurrent evaluations therefore produce exactly one event. A stale evaluation can't fire a new rule that reused a deleted rule's ID. A failed insert rolls the deactivation back.
-
-Every business row carries an `owner_id`, and every query filters on the authenticated account. Tables are created at startup with `CREATE TABLE IF NOT EXISTS`, and an earlier single-user database is upgraded in a transaction, with its rows parked under owner 0, which nobody can sign in as. SQLite keeps its default journal mode.
-
-## 5. Testing strategy and results
-
-The tests concentrate on the core business logic: `is_triggered`, `AlertService.evaluate_all`, `fire_rule` and watchlist validation. Test doubles for `PriceSource` and `WatchlistReader` keep the suite deterministic and offline. Beyond the unit tests there are concurrency tests for double firing and ID reuse, access-control tests, a full end-to-end flow through the Flask test client and a contract test that launches the real `python app.py` and polls `/health`.
-
-Coverage is measured with `pytest --cov=app --cov-report=term-missing`. Route files and `create_app` are excluded as framework glue, and `fail_under = 70` makes the build fail below the threshold. On 4 October, **240 tests passed with 100% statement coverage over 868 statements** in about 12 seconds. The known gap is that test doubles can't detect a change in Finnhub's response format, so I verified the live API by hand.
-
-## 6. Compliance with the brief
-
-| Requirement | How it is met |
+| | |
 |---|---|
-| Single process, single container | waitress plus daemon threads in one process; no broker or job runner |
-| One start command, binds 0.0.0.0, port from env | `python app.py`; `HOST` defaults to 0.0.0.0, `PORT` to 8080 |
-| No interactive setup, ready in seconds | Schema created and upgraded at startup; contract test checks under 5 s |
-| SQLite at one documented path | `$DATA_DIR/app.db`, default `./data/app.db` |
-| One dependency manifest | `requirements.txt` with 7 packages; no Dockerfile, CI or IaC |
-| Configurable by environment only | Every setting has a default in code; an optional `.env` is never required |
-| External dependency is a needed public API | Finnhub only; without a key the app starts and shows prices as unavailable |
-| Two domains, logically separable | `app/watchlist` and `app/alerts`, seam in `app/ports.py`, enforced by test |
-| At least 70% coverage on core logic | 100% of 868 statements, threshold enforced in `.coveragerc` |
+| Live URL | **https://iaiaridaieu2024ui.z1.web.core.windows.net** |
+| Repository | https://github.com/issamarida/devops-a2-issamarida |
+| Graded commit | the one tagged `submission` on `main` |
 
-To run it: `uv venv`, activate it, `uv pip install -r requirements.txt`, export `PRICE_API_KEY`, then `python app.py` and open http://localhost:8080. The README lists every setting. For Assignment 2 the container needs a persistent volume for `DATA_DIR`, a single replica, HTTPS with `SESSION_COOKIE_SECURE=true` and a fixed `SECRET_KEY`.
+## 1. The split
 
-## 7. What I chose not to build
+The Assignment 1 monolith already had a seam. Alerts reached the watchlist only through two interfaces in `app/ports.py`, `WatchlistReader` and `PriceSource`, and an architecture test stopped either domain from importing the other (ADR-2). The split cut along that line, so ADR-2 held and the seam did not move (ADR-6).
 
-I left out email and push notifications, password recovery and trading (ADR-5). Notifications would add an external delivery service as a runtime dependency, and trading would turn a monitoring tool into a regulated product. Fired alerts appear on screen and in the trigger history.
+![Before](diagrams/before-monolith.png)
 
-## 8. AI disclosure
+Figure 1. Before: Assignment 1, one process and one SQLite file. The alerts domain called the watchlist in process, through the ports.
 
-I acknowledge the use of Claude Code (Claude Opus 5.5) and Codex to plan and generate most of the application code and tests and to review the project against the assignment brief. The prompts used include building the watchlist and alerts domains behind small interfaces, adding the poller and the price cache, writing tests to reach the coverage target, adding private accounts, replacing simulated prices with live Finnhub data and turning the watchlist into a real-time dashboard. The output of these prompts was used to create and revise the code in `app/`, the tests, the README, the ADR entries, the diagrams and this report after I reviewed it. Each interaction is logged in `AI_USAGE.md` with my own explanation of how the accepted code works.
+![After](diagrams/after-services.png)
+
+Figure 2. After: two services, each in its own container with its own database and login. The thick arrow is the only call across the seam.
+
+**What crosses the seam.** One request, `GET /internal/snapshot?tickers=...`, returns the watched tickers and their prices together. `RemoteWatchlist` in the alerts service wraps that answer and still implements the two interfaces, so `AlertService` did not change. Listing rules, creating one and every background check each make one request, never one per rule. Alerts finds the watchlist through `WATCHLIST_URL`, and every call has a 3 second timeout.
+
+**Identity.** Accounts stayed with the watchlist. Sign in returns a JWT signed with `TOKEN_SECRET`. Alerts checks the signature itself and never calls the watchlist to learn who you are. `/internal/snapshot` accepts only a one-minute token with the `snapshot` scope, which alerts signs, so a user token cannot read it.
+
+**Integrity lost at the seam.** `alert_rules.ticker` is plain text with no foreign key to the other database. The code compensates (ADR-7): a rule is saved only after the watchlist confirms the ticker, every check asks again, and a rule whose ticker was removed turns `dormant` instead of being deleted.
+
+## 2. Deployment
+
+![Deployment](diagrams/deployment.png)
+
+Figure 3. From a merge to Azure. Every box in the resource group is a real resource with its real name. There are nine resources in all, counting the SQL server's `master` database.
+
+The one-time setup in `infra/setup.sh` made the resource group, the storage account, the SQL server with its two databases, the contained users and the identity. After that only the pipeline changes Azure. `cd.yml` runs `ci.yml` again on the merged commit and pushes both images to GHCR tagged with the commit SHA. It then signs in as `iaiarida-ieu2024-github` through OpenID Connect, so no Azure password is stored anywhere, and deploys `infra/main.bicep` with the new tags. It writes `config.js` with both service URLs, uploads `ui/` to `$web`, and fails unless both `/health` answers report this exact commit within eight minutes. Secrets come from GitHub Actions secrets and reach the apps as Container Apps secrets.
+
+Everything is billed per use. Both apps run 0 to 1 replicas on the Consumption plan. Both databases are serverless on the free offer and pause after 60 minutes. The storage account bills per GB and request, and GHCR is free (ADR-8).
+
+## 3. Data and migrations
+
+![Watchlist schema](diagrams/schema-watchlist.png)
+
+Figure 4a. The watchlist database, from `services/watchlist/migrations/001_init.sql`.
+
+![Alerts schema](diagrams/schema-alerts.png)
+
+Figure 4b. The alerts database, from `001_init.sql` and `002_add_fired_at.sql`. `alert_events.rule_id` is the only foreign key, and it stays inside one database.
+
+Each service applies its numbered SQL files at startup, in order, each once. A file and its row in `schema_migrations` commit in one transaction. A stored checksum stops the start if an applied file was edited, and `sp_getapplock` keeps two copies from running the same file. A bad migration is never edited: it is fixed by a new file, and damaged rows come back from a point-in-time restore (ADR-7).
+
+**Migration 002 on Azure.** `002_add_fired_at.sql` adds `alert_rules.fired_at` to a table that already held rules. It fills the column for every fired rule from that rule's row in `alert_events`, and leaves waiting rules NULL.
+
+To have data worth keeping, I fired a rule through the live app first, while Azure still ran commit `c695455` with only 001. The account `smoketest` then held one asset, rule 1 (waiting since 26 November), rule 17 (fired at 20:40:32) and its event 6. The merge of pull request 13 started [CD run 46188031032](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46188031032), which deployed image `alerts:cb9ef12…`. The new revision logged:
+
+```
+2026-11-28T20:48:16 INFO:root:Alerts service cb9ef12e35ad… starting on 0.0.0.0:8002
+2026-11-28T20:48:16 INFO:app.migrations:Applied migration 002_add_fired_at.sql
+```
+
+Read back through the live API before (20:41, version `c695455`) and after (20:49, version `cb9ef12`):
+
+| Row | Before 002 | After 002 |
+|---|---|---|
+| watchlist item 1 | AAPL, "Smoke test of the first Azure deploy", added 2026-11-26 19:16:55 | unchanged |
+| rule 1 | AAPL above 100000, active, created 2026-11-26 19:16:56, no `fired_at` column | unchanged, `fired_at` null |
+| rule 17 | AAPL above 1, fired, created 2026-11-28 20:40:32, no `fired_at` column | unchanged, `fired_at` 2026-11-28 20:40:32 (backfilled) |
+| event 6 | rule 17, observed 358.54, at 2026-11-28 20:40:32 | unchanged, count still 1 |
+
+![Migration before](evidence/migration-before-alerts-page.png) ![Migration after](evidence/migration-after-alerts-page.png)
+
+Figure 4c. The live alerts page before (left) and after (right) the deploy. The same two rules and the same event remain, and the fired rule now shows when it fired, a value 002 filled in from the existing history.
+
+The same file was rehearsed first on a local compose database holding rules (applied once, then `No new migration to apply` after a restart), and `test_migrations.py` builds a database as it was before 002 and checks every row survives.
+
+## 4. Cold starts and partial failure
+
+**Cold start.** On 28 November both databases had been paused for two days, and neither app had a replica. The first `GET /health` on the watchlist got Container Apps' own 503 `App port is not ready` after 31 seconds. The log shows `The database did not answer (try 1 ...)`, then try 2, then `The database answered after 3 tries`. Health answered 200 after 55 seconds. The alerts page, opened while the alerts app was still asleep, showed its starting-up notice (Figure 5).
+
+![Starting up](evidence/coldstart-alerts-starting-up.png)
+
+Figure 5. The live alerts page during the cold start: a notice, then the rules load by themselves.
+
+The same run exposed a gap. Seven seconds after the alerts database first answered, a request met error 40613, "not currently available", and `GET /alerts` answered 500. For 20 seconds the page showed an error instead of the notice. Now a connection that cannot be opened answers 503 with `"retry": true`, and the page keeps retrying with its notice (commit 402f479).
+
+**Partial failure.** With `docker compose stop watchlist`, the alerts service keeps serving its own data. Rules and history load, open rules show `unknown` with a notice, and creating a rule or running a check is refused with a clear 503 message (Figure 6). No rule fires on a price nobody could confirm. With alerts stopped, the dashboard works and only the alert counts go blank with a notice.
+
+![Watchlist down](evidence/watchlist-down-alerts-page.png)
+
+Figure 6. Local system with the watchlist stopped: the alerts page degrades instead of failing.
+
+## 5. Pipeline evidence
+
+CI runs on every push and pull request. It lints both services and tests them with coverage against a real SQL Server container, failing below 70% (both are at 100% of the measured modules). It validates `system.yaml`, both OpenAPI documents and the Bicep file, tests the UI script, and builds both images with `docker compose up --build` before checking health, logins, CORS and non-root users (ADR-9). The cross-seam test replaces the watchlist with a real HTTP stub on localhost.
+
+- **Successful CD run on `main`:** [run 46188031032](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46188031032) on 28 November, which deployed migration 002. The first deploy was [run 45881877630](https://github.com/issamarida/devops-a2-issamarida/actions/runs/45881877630) on 26 November.
+- **Failed run, fixed:** [run 45401657234](https://github.com/issamarida/devops-a2-issamarida/actions/runs/45401657234) on 24 November failed in the new UI test job. The command `node --test ui-tests` passed a folder, and Node 24 on the runner loaded it as a single file ("test at ui-tests:1:1 … test failed"). Commit `e46c01c` passes the pattern `"ui-tests/*.test.mjs"` instead, and the job has passed since.
+- **A second one, today:** [run 46187833803](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46187833803) refused both OpenAPI documents. An unquoted description inside a YAML flow mapping held a comma, which YAML read as the start of a new key. The local tests had passed because they only read the field's type. Commit `e58fc7b` quotes it. The pull request only merged once CI was green, so nothing reached Azure.
+
+## 6. README and AI disclosure
+
+The README covers running the whole system with `docker compose up --build`, running a single service without Docker, running the tests and coverage, how a deploy works, how to repeat the initial Azure setup step by step, and the live URL. It also shows the cold-start timeline and the log commands.
+
+I acknowledge the use of Claude Code (Claude Fable 5.2 and Claude Opus 5.5) to plan and generate most of the code, tests, Dockerfiles, compose file, workflows, Bicep, setup script, documentation, diagrams and this report, and to check the work against the brief. The prompts included splitting the monolith along the ADR-2 seam, moving both services to SQL Server with versioned migrations, writing the Dockerfiles and the pipeline, making the UI static, doing the initial Azure setup and adding migration 002. I reviewed the output before it was committed. Each session is logged in `AI_USAGE.md` with the commits it produced. The explanations in its last column were also drafted by Claude Code and are labelled that way.

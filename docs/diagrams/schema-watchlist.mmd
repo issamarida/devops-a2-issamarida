@@ -1,0 +1,31 @@
+%% services/watchlist/migrations: 001_init.sql
+erDiagram
+    accounts {
+        INT id PK "IDENTITY"
+        NVARCHAR_30 username UK
+        NVARCHAR_255 password_hash "scrypt"
+    }
+    watchlist_items {
+        INT id PK "IDENTITY"
+        INT owner_id "accounts.id, checked in code"
+        NVARCHAR_10 ticker "UNIQUE with owner_id"
+        NVARCHAR_100 name
+        NVARCHAR_500 notes
+        NVARCHAR_32 added_at "ISO 8601 UTC"
+    }
+    rate_limits {
+        NCHAR_64 key PK "SHA-256 of who tries"
+        INT attempts
+        FLOAT reset_at
+    }
+    health_check {
+        INT id PK "always 1"
+        DATETIME2 checked_at
+    }
+    schema_migrations {
+        INT version PK
+        NVARCHAR_200 name
+        NCHAR_64 checksum
+        DATETIME2 applied_at
+    }
+    accounts ||..o{ watchlist_items : "owns (no FK)"

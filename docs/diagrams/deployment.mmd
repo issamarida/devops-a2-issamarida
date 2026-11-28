@@ -1,0 +1,24 @@
+%% How a commit reaches Azure. Every name is the real resource name.
+flowchart LR
+    gh["GitHub repo<br/>PR from a branch"] -- "push / PR" --> ci["ci.yml<br/>lint · tests + coverage<br/>schema · OpenAPI · Bicep<br/>compose up --build"]
+    gh -- "merge to main" --> cd["cd.yml<br/>1 ci.yml · 2 images<br/>3 OIDC · 4 Bicep<br/>5 upload ui/ · 6 /health"]
+    cd -- "push :sha" --> ghcr["GHCR<br/>issamarida/watchlist<br/>issamarida/alerts"]
+    cd -- "OIDC token" --> mi
+    subgraph rg["rg-iaiarida-ieu2024"]
+        mi["identity<br/>iaiarida-ieu2024-github"]
+        subgraph env["iaiarida-ieu2024-env"]
+            wapp["iaiarida-ieu2024-watchlist<br/>0-1 replica"]
+            aapp["iaiarida-ieu2024-alerts<br/>0-1 replica"]
+        end
+        subgraph sql["iaiarida-ieu2024-sql"]
+            wdb[("iaiarida-ieu2024-watchlist-db")]
+            adb[("iaiarida-ieu2024-alerts-db")]
+        end
+        st["iaiaridaieu2024ui<br/>static website"]
+    end
+    mi -- "Bicep deploy" --> env
+    mi -- "upload" --> st
+    ghcr -. "pull" .-> wapp & aapp
+    aapp -- "snapshot" --> wapp
+    wapp --> wdb
+    aapp --> adb
