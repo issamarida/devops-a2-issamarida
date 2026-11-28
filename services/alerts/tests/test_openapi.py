@@ -137,5 +137,5 @@ def test_a_body_where_the_document_says_none_is_noticed():
 
 GOOD = {
     "id": 7, "ticker": "AAPL", "condition": "above", "threshold": 150.0,
-    "created_at": "2026-11-24T10:15:00+00:00", "status": "active",
+    "created_at": "2026-11-24T10:15:00+00:00", "fired_at": None, "status": "active",
 }

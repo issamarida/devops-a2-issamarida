@@ -71,7 +71,8 @@ def test_a_rule_is_created_checked_and_lands_in_the_history(client, stub):
     assert created.status_code == 201
     rule = created.get_json()
     assert rule["status"] == "active" and rule["ticker"] == "AAPL"
-    assert set(rule) == {"id", "ticker", "condition", "threshold", "created_at", "status"}
+    assert set(rule) == {"id", "ticker", "condition", "threshold", "created_at", "fired_at", "status"}
+    assert rule["fired_at"] is None
 
     checked = client.post("/alerts/evaluate", headers=ALICE)
 
@@ -85,6 +86,10 @@ def test_a_rule_is_created_checked_and_lands_in_the_history(client, stub):
     assert history["events"][0]["observed_price"] == 200.0
     assert history["events"][0]["rule_id"] == rule["id"]
     assert statuses(client) == ["fired"]
+    # The rule says when it fired, in the check's answer and in the list.
+    fired_at = history["events"][0]["triggered_at"]
+    assert body["fired"][0]["fired_at"] == fired_at
+    assert client.get("/alerts", headers=ALICE).get_json()["rules"][0]["fired_at"] == fired_at
 
 
 def test_each_operation_is_one_request_and_only_a_check_asks_for_prices(client, stub):

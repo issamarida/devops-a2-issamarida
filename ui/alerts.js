@@ -45,6 +45,9 @@ function drawRules(rules) {
       distance.dataset.field = "distance";
       distance.dataset.threshold = rule.threshold;
       distance.dataset.condition = rule.condition;
+    } else if (rule.fired_at) {
+      // Times are UTC, as the services store them.
+      row.querySelector("[data-distance]").textContent = "Fired " + rule.fired_at.slice(0, 16).replace("T", " ") + " UTC";
     }
     const status = row.querySelector("[data-status]");
     status.textContent = rule.status;

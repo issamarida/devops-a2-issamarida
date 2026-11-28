@@ -233,13 +233,19 @@ components:
 
     Rule:
       type: object
-      required: [id, ticker, condition, threshold, created_at, status]
+      required: [id, ticker, condition, threshold, created_at, fired_at, status]
       properties:
         id: { type: integer }
         ticker: { type: string, example: AAPL }
         condition: { type: string, enum: [above, below] }
         threshold: { type: number, example: 150 }
         created_at: { type: string, format: date-time, example: "2026-11-24T10:15:00+00:00" }
+        fired_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: When the rule fired, or `null` while it has not. Rules that fired before migration 002 were filled from their event.
+          example: null
         status:
           type: string
           enum: [active, dormant, fired, unknown]
