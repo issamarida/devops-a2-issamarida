@@ -39,6 +39,29 @@ This table is kept honest against the Assignment 2 brief. The report is `docs/RE
 | 8a `openapi.yaml` per service | Done, and the tests hold every answer to it |
 | 8a `system.yaml` | Done. Validated against the schema in CI and tested against the code |
 
+## What changed after the Assignment 1 feedback
+
+The Assignment 1 grade was 87/100. This section takes each point the feedback held back on and shows what Assignment 2 does about it.
+
+| Feedback on Assignment 1 | What Assignment 2 does | Where to check |
+|---|---|---|
+| "Items cannot be edited after creation (there is no update route for the notes)" | `PATCH /watchlist/<ticker>` changes the name, the note or both. A field left out keeps its value, a blank name or an oversized note is refused with the same rules as adding, and another account's asset answers 404. The dashboard has an Edit button on each row that opens a dialog and sends only what changed. The ticker stays fixed on purpose, because rules in the other service are keyed on it | `services/watchlist/app/watchlist/`, the `PATCH` entry in `services/watchlist/openapi.yaml`, 12 new tests, `ui/dashboard.js`, and on the live URL |
+| "Firing ... could not be exercised live without a Finnhub key" | The deployed system has a Finnhub key as a Container Apps secret, so a rule fires on the live URL with no setup. The steps are below. On 28 November 2026 rule 17 fired on Azure at 20:40:32 and is shown in the report, section 3. Locally a free Finnhub key in `.env` as `PRICE_API_KEY` does the same | "See a rule fire" below |
+| "a few uninformative commit messages" | Every Assignment 2 commit says what changed and why in its subject, and explains the change in a body. There are 62 of them since 17 November, the shortest subject is five words, and no commit is called "update" or "fix" alone | `git log --since=2026-11-16` |
+| "SMART goals that restate the assignment's own requirements" | The Assignment 2 brief asks for no goals section, and the Assignment 1 report stays as it was graded in `docs/assignment-1/`. The Assignment 2 report states measured results instead: the cold-start timeline, the data before and after migration 002 and the failed and fixed CI runs | `docs/REPORT.pdf` |
+
+Both were checked on the local stack on 28 November 2026, with a Finnhub key. The edit is on the left. On the right is a rule that fired on a real AAPL quote of 358.54: the rule shows its firing time, the history has its row and a toast names the price.
+
+<img src="docs/evidence/edit-asset-dialog.png" alt="The Edit dialog for AAPL" width="38%"> <img src="docs/evidence/rule-fired-local.png" alt="A rule fired on the alerts page" width="58%">
+
+### See a rule fire on the live system
+
+1. Open https://iaiaridaieu2024ui.z1.web.core.windows.net and create an account. After a quiet hour the first page can take up to a minute while Azure wakes the services and databases; a notice says so.
+2. On the dashboard add `AAPL`. Its price appears within a few seconds.
+3. Open Price alerts and create a rule: `AAPL`, above, `1`.
+4. Press "Check rules now". The rule fires at once: a notice appears, the rule shows as fired with its time, and a row is added to the history. Without the button the background check fires it within 15 seconds while the alerts service is awake.
+5. On the dashboard, press Edit on `AAPL`, change the note and save. Reloading the page shows the saved note.
+
 ## Run it with one command
 
 You need Docker with the compose plugin. Nothing else has to be installed, created or configured.
@@ -67,7 +90,7 @@ The UI is plain HTML, CSS and JavaScript in `ui/`. There is no framework and no 
 
 | File | What it is |
 |---|---|
-| `index.html`, `dashboard.js` | The dashboard: the watchlist with live prices |
+| `index.html`, `dashboard.js` | The dashboard: the watchlist with live prices, and the dialog that edits an asset's name or note |
 | `alerts.html`, `alerts.js` | Price alerts: rules, their status and the trigger history |
 | `signin.html`, `signin.js` | Sign in and create an account |
 | `config.js` | The addresses of the two services. The only file that names them |
@@ -200,7 +223,7 @@ The full description of each API is its OpenAPI 3 document: `services/watchlist/
 The documents are written by hand and kept true by the tests:
 
 - The routes in the code and the paths in the document must be the same list, in both directions.
-- `tests/openapi_check.py` hooks into the app that the API tests use and compares every answer with the document. A status code or a field that is not written down fails the test that saw it. The API tests see 41 of the 44 documented answers. The other three are `/health` answering 503, which its own test checks against the document, and a rate-limited `DELETE`, which shares its code with the rate-limited `POST`.
+- `tests/openapi_check.py` hooks into the app that the API tests use and compares every answer with the document. A status code or a field that is not written down fails the test that saw it. The API tests see 45 of the 49 documented answers. The other four are `/health` answering 503 in each service, which its own test checks against the document, and a rate-limited `DELETE` and `PATCH`, which share their code with the rate-limited `POST`.
 - The real price and market objects are checked against the document too, because the API tests use a fake price source.
 - The alerts tests read the watchlist document and check that the stub they use for the watchlist answers in the shape that document promises. Both sides of the seam are held to one document.
 - CI validates both files against the OpenAPI specification.
@@ -214,6 +237,7 @@ The documents are written by hand and kept true by the tests:
 | `POST /auth/login` | Answer with a signed token that lasts `TOKEN_SECONDS` |
 | `GET /watchlist` | The account's assets |
 | `POST /watchlist` | Add an asset: 201, 400 if invalid, 409 if already there |
+| `PATCH /watchlist/<ticker>` | Change an asset's name, note or both: 200, 400 if invalid, 404 if not there. The ticker never changes |
 | `DELETE /watchlist/<ticker>` | Remove an asset: 204 or 404 |
 | `GET /api/quotes` | Live prices for the account's assets, and the market session |
 | `GET /api/search?q=` | Ticker suggestions |
@@ -321,7 +345,7 @@ ruff check services
 sh db/test-db.sh down
 ```
 
-Verified on 28 November 2026: watchlist 284 tests and alerts 261 tests, both at 100% statement coverage of their measured modules. Coverage below 70% fails the run. As in Assignment 1 the thin route files and `create_app` are left out of the measure and are exercised through the API tests instead.
+Verified on 28 November 2026: watchlist 296 tests and alerts 261 tests, both at 100% statement coverage of their measured modules. Coverage below 70% fails the run. As in Assignment 1 the thin route files and `create_app` are left out of the measure and are exercised through the API tests instead.
 
 No test touches the internet. Finnhub is mocked. The cross-seam tests in `services/alerts/tests` replace the watchlist service with `StubWatchlist`, a real HTTP server on localhost that checks the service token as the real one does. The tests stop it, slow it down and make it answer nonsense to prove the answers in the table above.
 
@@ -425,6 +449,7 @@ The first shows the service's own lines, one per request. The second shows start
 ## Rules of the domain
 
 - Tickers are stored in upper case. A ticker can be on an account's watchlist once.
+- An asset's name and note can be edited. Its ticker cannot, because rules in the alerts service are keyed on it: a different ticker is a different asset.
 - A rule fires when the price is strictly above or below its threshold. A price equal to the threshold does not fire it.
 - A rule fires once. Firing deactivates it and writes the history row in the same transaction.
 - Removing a ticker from the watchlist leaves its rules dormant. Adding it back resumes them.
@@ -435,7 +460,7 @@ The first shows the service's own lines, one per request. The second shows start
 
 - `ADR.md`: the decisions, 1 to 5 from Assignment 1 and 6 to 10 from Assignment 2: the split, data and migrations, hosting on Azure, the pipeline and tests, and the gateway that was deliberately not built.
 - `AI_USAGE.md`: every AI session and what it produced.
-- `docs/REPORT.md` and `docs/REPORT.pdf`: the Assignment 2 report. `docs/diagrams/` holds its Mermaid sources and images, and `docs/evidence/` the screenshots it shows. The Assignment 1 report is kept in `docs/assignment-1/`.
+- `docs/REPORT.md` and `docs/REPORT.pdf`: the Assignment 2 report. `docs/diagrams/` holds its Mermaid sources and images, and `docs/evidence/` the screenshots it and this README show. The Assignment 1 report is kept in `docs/assignment-1/`.
 - `system.yaml`: the whole system in the course's format: services, variables, the call across the seam and the Azure resources.
 - `system.schema.json`: the course's schema for `system.yaml`, unchanged.
 - `infra/`: `setup.sh`, the one-time Azure setup, and `main.bicep`, what every deploy changes.
