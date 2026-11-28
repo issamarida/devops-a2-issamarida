@@ -367,7 +367,7 @@ components:
       required: [error]
       properties:
         error: { type: string, description: A sentence that can be shown to the user. }
-        retry: { type: boolean, description: Only on a 503 from a database that does not answer. Asking again in a moment can work, so the UI tries a read again. }
+        retry: { type: boolean, description: "Only on a 503 from a database that does not answer. Asking again in a moment can work, so the UI tries a read again." }
 
     Health:
       type: object
