@@ -13,7 +13,7 @@ Each service has its own SQL Server database and its own login. The alerts servi
 
 ## Status
 
-Assignment 2 is in progress. This table is kept honest against the brief.
+This table is kept honest against the Assignment 2 brief. The report is `docs/REPORT.pdf`.
 
 | Brief section | State |
 |---|---|
@@ -27,14 +27,15 @@ Assignment 2 is in progress. This table is kept honest against the brief.
 | 5 CI builds every image | Done. CI also starts the whole system and checks both `/health` answers |
 | 5 CI validates `system.yaml` and each `openapi.yaml` | Done. CI also compiles and lints the Bicep file |
 | 1a SQL Server, one database and one login per service, `DATABASE_URL` | Done. SQLite is gone from the code |
-| 4 Versioned migrations, applied in order at startup and recorded | Done: `001_init.sql` in each service |
-| 4 A migration that changes a table holding data, with evidence on Azure | Not yet. It comes after the first deployment, because the database must hold data first |
+| 4 Versioned migrations, applied in order at startup and recorded | Done: `001_init.sql` in each service and `002_add_fired_at.sql` in alerts |
+| 4 A migration that changes a table holding data, with evidence on Azure | Done: `002_add_fired_at.sql`, deployed by [run 46188031032](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46188031032) on 28 November 2026. Data before and after and the startup log line are in the report, section 3 |
 | 1a Own Dockerfiles: no `COPY . .`, no secrets in the image, pinned dependencies, non-root user | Done |
 | 1a `docker compose up --build` from a clean clone | Done: database, both services and the UI |
 | 1a Static UI in `ui/`, addresses from `config.js`, served by nginx locally | Done. The pipeline uploads it to the storage static website |
 | 7.5 Cold starts: the services wait for a paused database, the UI handles a sleeping service | Done: retries with backoff at startup, a "starting up" notice and retries in the UI. Recorded on 28 November 2026 against both paused databases, see "A cold start on Azure" below |
 | 7 Initial Azure setup | Done on 26 November 2026 with `infra/setup.sh` |
 | 5 and 7 CD: SHA-tagged images in GHCR, Bicep deploy, UI upload, health check | Done. First successful run on 26 November 2026: [run 45881877630](https://github.com/issamarida/devops-a2-issamarida/actions/runs/45881877630) |
+| 8b Report with diagrams and evidence | Done: `docs/REPORT.md` and `docs/REPORT.pdf`, five pages. Diagram sources are in `docs/diagrams/*.mmd` |
 | 8a `openapi.yaml` per service | Done, and the tests hold every answer to it |
 | 8a `system.yaml` | Done. Validated against the schema in CI and tested against the code |
 
@@ -432,7 +433,7 @@ The first shows the service's own lines, one per request. The second shows start
 
 - `ADR.md`: the decisions, including ADR-6 on the split.
 - `AI_USAGE.md`: every AI session and what it produced.
-- `docs/`: the Assignment 1 report and diagrams. The Assignment 2 report will replace them.
+- `docs/REPORT.md` and `docs/REPORT.pdf`: the Assignment 2 report. `docs/diagrams/` holds its Mermaid sources and images, and `docs/evidence/` the screenshots it shows. The Assignment 1 report is kept in `docs/assignment-1/`.
 - `system.yaml`: the whole system in the course's format: services, variables, the call across the seam and the Azure resources.
 - `system.schema.json`: the course's schema for `system.yaml`, unchanged.
 - `infra/`: `setup.sh`, the one-time Azure setup, and `main.bicep`, what every deploy changes.
