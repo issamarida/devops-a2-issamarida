@@ -184,7 +184,10 @@ paths:
           application/json:
             schema:
               type: object
-              minProperties: 1
+              description: At least one of name and notes. A field left out keeps its value.
+              anyOf:
+                - required: [name]
+                - required: [notes]
               properties:
                 name: { type: string, minLength: 1, maxLength: 100, example: Apple }
                 notes: { type: string, maxLength: 500, example: "Buy below 180" }

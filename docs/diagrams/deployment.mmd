@@ -19,6 +19,8 @@ flowchart LR
     mi -- "Bicep deploy" --> env
     mi -- "upload" --> st
     ghcr -. "pull" .-> wapp & aapp
+    user(["Browser"]) -- "HTTPS: public URL" --> st
+    user -- "HTTPS + CORS: API calls" --> wapp & aapp
     aapp -- "snapshot" --> wapp
     wapp --> wdb
     aapp --> adb

@@ -1,6 +1,6 @@
 # Stock watchlist and price alerts: split, shipped and operated
 
-Assignment 2 report | Issam Arida (iaiarida.ieu2024) | 28 November 2026
+Assignment 2 report | Issam Arida (iaiarida.ieu2024) | 29 November 2026
 
 | | |
 |---|---|
@@ -94,7 +94,7 @@ CI runs on every push and pull request. It lints both services and tests them wi
 
 - **Successful CD run on `main`:** [run 46188031032](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46188031032) on 28 November, which deployed migration 002. The first deploy was [run 45881877630](https://github.com/issamarida/devops-a2-issamarida/actions/runs/45881877630) on 26 November.
 - **Failed run, fixed:** [run 45401657234](https://github.com/issamarida/devops-a2-issamarida/actions/runs/45401657234) on 24 November failed in the new UI test job. The command `node --test ui-tests` passed a folder, and Node 24 on the runner loaded it as a single file ("test at ui-tests:1:1 … test failed"). Commit `e46c01c` passes the pattern `"ui-tests/*.test.mjs"` instead, and the job has passed since.
-- **A second one, today:** [run 46187833803](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46187833803) refused both OpenAPI documents. An unquoted description inside a YAML flow mapping held a comma, which YAML read as the start of a new key. The local tests had passed because they only read the field's type. Commit `e58fc7b` quotes it. The pull request only merged once CI was green, so nothing reached Azure.
+- **A second one, on 28 November:** [run 46187833803](https://github.com/issamarida/devops-a2-issamarida/actions/runs/46187833803) refused both OpenAPI documents. An unquoted description inside a YAML flow mapping held a comma, which YAML read as the start of a new key. The local tests had passed because they only read the field's type. Commit `e58fc7b` quotes it. The pull request only merged once CI was green, so nothing reached Azure.
 
 ## 6. README and AI disclosure
 

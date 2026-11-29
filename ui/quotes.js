@@ -186,13 +186,18 @@ function draw(body) {
 }
 
 // Start asking for prices. While the watchlist service does not answer, the
-// cells keep their last value and the pill at the top says "Connecting".
+// cells keep their last value, a cell that never had one shows a dash, and the
+// pill at the top says "Connecting".
 export function startQuotes() {
   keepFresh(async () => {
     try {
       draw(await call("watchlist", "/api/quotes", { retry: false }));
     } catch (error) {
       setStatus("connecting");
+      // A cell that never got a price stops showing it is loading.
+      for (const cell of document.querySelectorAll("[data-quote]")) {
+        if (cell.querySelector(".skeleton")) cell.textContent = "—";
+      }
       throw error;
     }
   }, 1000);

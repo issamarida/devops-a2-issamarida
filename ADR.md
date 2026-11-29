@@ -4,7 +4,7 @@
 
 Date: 2026-09-28
 
-Status: Decided (revised 2026-10-03 and 2026-10-04)
+Status: Superseded by [7] for storage, where sqlite3 became SQL Server through pymssql. Python, Flask, plain SQL and waitress still hold, and the Jinja pages became the static UI in ADR-10.
 
 Context: I have one week to build this and then explain it at a closed-book check with no notes. It has to run as one process with no outside database, yet still show live prices and check alerts in the background.
 

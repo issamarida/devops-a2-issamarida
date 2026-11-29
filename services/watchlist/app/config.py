@@ -25,10 +25,12 @@ class Config:
     token_seconds: int = 3600
     auth_attempts: int = 5
     auth_window_seconds: int = 900
-    max_accounts: int = 50
+    max_accounts: int = 200
     max_watchlist_items: int = 30
     quote_requests_per_minute: int = 50
     live_symbol_limit: int = 50
+    write_limit: int = 60
+    write_window_seconds: int = 60
     trusted_proxies: int = 0
 
 
@@ -73,10 +75,12 @@ def load_config() -> Config:
         ("TOKEN_SECONDS", "3600"),
         ("AUTH_ATTEMPTS", "5"),
         ("AUTH_WINDOW_SECONDS", "900"),
-        ("MAX_ACCOUNTS", "50"),
+        ("MAX_ACCOUNTS", "200"),
         ("MAX_WATCHLIST_ITEMS", "30"),
         ("QUOTE_REQUESTS_PER_MINUTE", "50"),
         ("LIVE_SYMBOL_LIMIT", "50"),
+        ("WRITE_LIMIT", "60"),
+        ("WRITE_WINDOW_SECONDS", "60"),
     ):
         limits[name] = read_int(name, default)
         if limits[name] <= 0:
@@ -107,6 +111,8 @@ def load_config() -> Config:
         max_watchlist_items=limits["MAX_WATCHLIST_ITEMS"],
         quote_requests_per_minute=limits["QUOTE_REQUESTS_PER_MINUTE"],
         live_symbol_limit=limits["LIVE_SYMBOL_LIMIT"],
+        write_limit=limits["WRITE_LIMIT"],
+        write_window_seconds=limits["WRITE_WINDOW_SECONDS"],
         trusted_proxies=trusted_proxies,
     )
 
