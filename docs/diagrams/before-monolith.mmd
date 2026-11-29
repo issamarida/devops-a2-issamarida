@@ -1,27 +1,30 @@
 %% Assignment 1, as submitted on 4 October 2026: one process, one SQLite file.
 flowchart LR
-    browser["Browser<br/>server-rendered Jinja pages"]
-    subgraph proc["python app.py"]
-        direction TB
-        sec["Sessions, CSRF, rate limits"]
-        subgraph w["WATCHLIST domain"]
-            wr["routes → WatchlistService → WatchlistRepository"]
-        end
-        subgraph a["ALERTS domain"]
-            ar["routes → AlertService → AlertRepository"]
-        end
-        ports["app/ports.py<br/>WatchlistReader · PriceSource"]
-        market["Finnhub adapters<br/>REST + WebSocket"]
+    browser["Browser<br/>server-rendered<br/>Jinja pages"]
+    subgraph proc["one process: python app.py"]
+        direction LR
+        sec["Sessions, CSRF,<br/>rate limits"]
         poller["poller thread"]
+        subgraph a["ALERTS domain"]
+            ar["routes → service<br/>→ repository"]
+        end
+        ports["app/ports.py<br/>WatchlistReader<br/>PriceSource"]
+        subgraph w["WATCHLIST domain"]
+            wr["routes → service<br/>→ repository"]
+        end
+        market["Finnhub adapters"]
+        sec --> a
+        sec --> w
+        poller --> a
         a -- "in-process call" --> ports
         ports -. "satisfied by" .-> w
         ports -. "satisfied by" .-> market
-        poller --> a
     end
-    db[("SQLite: DATA_DIR/app.db<br/>all 5 tables")]
+    db[("SQLite<br/>data/app.db<br/>all 5 tables")]
     fin["Finnhub"]
-    browser --> sec --> w & a
-    w & a & sec --> db
+    browser --> sec
+    w --> db
+    a --> db
     market --> fin
     classDef domain fill:#e9f3ee,stroke:#4c8c6b,color:#182337
     class w,a domain
