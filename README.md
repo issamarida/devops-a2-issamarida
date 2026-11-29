@@ -97,12 +97,14 @@ The UI is plain HTML, CSS and JavaScript in `ui/`. There is no framework and no 
 | `api.js` | Sends every request: address from `config.js`, the token, a timeout, retries |
 | `page.js` | What the signed-in pages share, and the loop that keeps a page up to date |
 | `quotes.js` | Live prices, drawn into the tables |
-| `styles.css` | The look, in light and dark |
+| `styles.css` | The look, in light and dark, built from one set of colour, radius and spacing tokens |
+| `preview.png`, `preview-dark.png` | A screenshot of the real dashboard for the sign-in page, one per colour scheme |
 
 - `config.js` in the repository holds the compose addresses. The deployment pipeline will write it again with the Azure addresses when it uploads the UI. A CI step fails if any other file in `ui/` names an address.
 - The dashboard takes its assets and prices from the watchlist service and its two alert numbers from the alerts service. The alerts page takes rules and history from alerts, and the ticker list and prices from the watchlist. Creating a rule is the flow that crosses the seam on the server side.
 - The sign-in token is kept in `sessionStorage`, so it lasts as long as the browser tab. A page without a token goes to sign in.
 - Each page carries a Content-Security-Policy that only lets its own scripts and styles run. Text from a service is always written as text and never as HTML.
+- The design follows a few fixed rules. There is one accent colour, used for the main action on each screen. Every text colour reaches at least 4.5:1 contrast on its background in light and in dark mode, checked with the WCAG formula. Figures use tabular numbers so columns line up. Icons are inline SVG drawn with one stroke width. Nested corners use inner radius = outer radius minus padding. There are no decorative badges or icons. Each page shows grey placeholder rows while it loads, and buttons say what they are doing ("Saving…"). The only animations are the price flash on a new trade, the range markers moving and the loading placeholders, and all of them stop when the system asks for reduced motion.
 - A page asks again every second for prices and every five seconds for alerts. It stops when the tab is hidden and after five minutes without a key or pointer movement, so a forgotten tab does not keep the Azure containers and databases awake. A notice says the updates are paused, and any movement continues them.
 
 ### What a user sees when something is down
