@@ -19,6 +19,8 @@ VARIABLES = [
     "MAX_WATCHLIST_ITEMS",
     "QUOTE_REQUESTS_PER_MINUTE",
     "LIVE_SYMBOL_LIMIT",
+    "WRITE_LIMIT",
+    "WRITE_WINDOW_SECONDS",
     "TRUSTED_PROXIES",
 ]
 
@@ -39,6 +41,8 @@ def test_defaults_when_nothing_is_set():
     assert config.database_url == FAKE_DATABASE_URL
     assert config.price_api_key is None
     assert config.live_symbol_limit == 50
+    assert config.write_limit == 60
+    assert config.write_window_seconds == 60
     assert config.price_cache_ttl_seconds == 30
     assert config.token_seconds == 3600
     assert config.cors_origins == ["http://localhost:8080"]
@@ -116,7 +120,15 @@ def test_negative_ttl_is_rejected(monkeypatch, name):
 
 
 @pytest.mark.parametrize(
-    "name", ["TOKEN_SECONDS", "AUTH_ATTEMPTS", "AUTH_WINDOW_SECONDS", "MAX_ACCOUNTS"]
+    "name",
+    [
+        "TOKEN_SECONDS",
+        "AUTH_ATTEMPTS",
+        "AUTH_WINDOW_SECONDS",
+        "MAX_ACCOUNTS",
+        "WRITE_LIMIT",
+        "WRITE_WINDOW_SECONDS",
+    ],
 )
 def test_security_limits_must_be_positive(monkeypatch, name):
     monkeypatch.setenv(name, "0")
@@ -181,3 +193,10 @@ def test_trusted_proxies_must_be_between_0_and_5(monkeypatch, value):
 def test_trusted_proxies_is_read(monkeypatch):
     monkeypatch.setenv("TRUSTED_PROXIES", "1")
     assert load_config().trusted_proxies == 1
+
+
+def test_the_write_limit_is_read(monkeypatch):
+    monkeypatch.setenv("WRITE_LIMIT", "5")
+    monkeypatch.setenv("WRITE_WINDOW_SECONDS", "30")
+    config = load_config()
+    assert (config.write_limit, config.write_window_seconds) == (5, 30)

@@ -43,10 +43,12 @@ services:
       TOKEN_SECONDS: { default: 3600, description: "How long a sign-in token stays valid" }
       AUTH_ATTEMPTS: { default: 5, description: "Failed sign ins per username, and registrations per address, allowed in each window" }
       AUTH_WINDOW_SECONDS: { default: 900, description: "Length of the window for AUTH_ATTEMPTS" }
-      MAX_ACCOUNTS: { default: 50, description: "Accounts the service will create in all" }
+      MAX_ACCOUNTS: { default: 200, description: "Accounts the service will create in all" }
       MAX_WATCHLIST_ITEMS: { default: 30, description: "Assets one account may track" }
       QUOTE_REQUESTS_PER_MINUTE: { default: 50, description: "Calls to the Finnhub REST API per minute, under its free limit of 60" }
       LIVE_SYMBOL_LIMIT: { default: 50, description: "Tickers streamed live from Finnhub at once, under its free limit" }
+      WRITE_LIMIT: { default: 60, description: "Changes one account may make to its watchlist in each window" }
+      WRITE_WINDOW_SECONDS: { default: 60, description: "Length of the window for WRITE_LIMIT" }
       TRUSTED_PROXIES: { default: 0, description: "Proxies in front of the service that add to X-Forwarded-For. 1 on Azure." }
     azure:
       container_app: iaiarida-ieu2024-watchlist

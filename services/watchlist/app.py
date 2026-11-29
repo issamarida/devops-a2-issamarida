@@ -10,7 +10,11 @@ from app import create_app
 from app.config import RedactSecret, load_config, load_env_file
 from app.db import parse_database_url
 
-logging.basicConfig(stream=sys.stdout, level=logging.INFO)
+logging.basicConfig(
+    stream=sys.stdout,
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
 
 # Optional: a git-ignored .env next to this file. Real environment variables win.
 load_env_file(Path(__file__).parent / ".env")

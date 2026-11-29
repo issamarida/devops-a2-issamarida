@@ -153,7 +153,11 @@ def install_access(app, config):
             if not g.user:
                 return {"error": "Sign in to continue."}, 401
             if request.method != "GET":
-                return limit(f"write:{g.user['id']}", 60, 60)
+                return limit(
+                    f"write:{g.user['id']}",
+                    config.write_limit,
+                    config.write_window_seconds,
+                )
         return None
 
     @app.after_request
