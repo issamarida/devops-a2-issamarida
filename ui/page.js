@@ -33,6 +33,18 @@ export function startPage() {
   return true;
 }
 
+// Disable a button and say what it is doing until the returned function is
+// called. The label is the loading state, so a slow service is never silent.
+export function busy(button, text) {
+  const before = button.textContent;
+  button.disabled = true;
+  button.textContent = text;
+  return () => {
+    button.textContent = before;
+    button.disabled = false;
+  };
+}
+
 // Show one message at the top of the page. kind is success, error or notice.
 export function flash(kind, text) {
   const box = document.querySelector("[data-flash]");

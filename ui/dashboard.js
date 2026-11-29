@@ -5,7 +5,7 @@
 // go blank and the rest of the page keeps working.
 
 import { call } from "./api.js";
-import { errorText, flash, hideStarting, showStarting, startPage, watchAlerts } from "./page.js";
+import { busy, errorText, flash, hideStarting, showStarting, startPage, watchAlerts } from "./page.js";
 import { loadDetails, startQuotes } from "./quotes.js";
 
 const rows = document.querySelector("[data-asset-rows]");
@@ -40,7 +40,6 @@ function drawAssets(items) {
   document.querySelector("[data-loading]").hidden = true;
   document.querySelector("[data-assets]").hidden = items.length === 0;
   document.querySelector("[data-no-assets]").hidden = items.length > 0;
-  document.querySelector("[data-asset-badge]").textContent = items.length + " assets";
   setStat("assets", items.length);
 }
 
@@ -56,7 +55,7 @@ async function loadAssets() {
 async function addAsset(event) {
   event.preventDefault();
   const button = form.querySelector("button");
-  button.disabled = true;
+  const done = busy(button, "Adding…");
   const data = new FormData(form);
   try {
     const item = await call("watchlist", "/watchlist", {
@@ -69,7 +68,7 @@ async function addAsset(event) {
   } catch (error) {
     flash("error", errorText(error));
   }
-  button.disabled = false;
+  done();
 }
 
 async function removeAsset(ticker) {
@@ -111,7 +110,7 @@ async function saveEdit(event) {
     return;
   }
   const button = editForm.querySelector("button[type=submit]");
-  button.disabled = true;
+  const done = busy(button, "Saving…");
   try {
     const item = await call("watchlist", "/watchlist/" + encodeURIComponent(editing.ticker), {
       method: "PATCH",
@@ -124,7 +123,7 @@ async function saveEdit(event) {
     flash("error", errorText(error));
     editor.close();
   }
-  button.disabled = false;
+  done();
 }
 
 // Ticker suggestions while typing. They come from the watchlist service and
