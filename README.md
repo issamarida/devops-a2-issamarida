@@ -47,12 +47,12 @@ The Assignment 1 grade was 87/100. This section takes each point the feedback he
 |---|---|---|
 | "Items cannot be edited after creation (there is no update route for the notes)" | `PATCH /watchlist/<ticker>` changes the name, the note or both. A field left out keeps its value, a blank name or an oversized note is refused with the same rules as adding, and another account's asset answers 404. The dashboard has an Edit button on each row that opens a dialog and sends only what changed. The ticker stays fixed on purpose, because rules in the other service are keyed on it | `services/watchlist/app/watchlist/`, the `PATCH` entry in `services/watchlist/openapi.yaml`, 12 new tests, `ui/dashboard.js`, and on the live URL |
 | "Firing ... could not be exercised live without a Finnhub key" | The deployed system has a Finnhub key as a Container Apps secret, so a rule fires on the live URL with no setup. The steps are below. On 28 November 2026 rule 17 fired on Azure at 20:40:32 and is shown in the report, section 3. Locally a free Finnhub key in `.env` as `PRICE_API_KEY` does the same | "See a rule fire" below |
-| "a few uninformative commit messages" | Every Assignment 2 commit says what changed and why in its subject, and explains the change in a body. There are 65 of them since 17 November, the shortest subject is five words, and no commit is called "update" or "fix" alone | `git log --since=2026-11-16` |
+| "a few uninformative commit messages" | Every Assignment 2 commit subject says what changed, and almost all of them say why in a body. There are more than 65 of them since 17 November, the shortest subject is five words, and no commit is called "update" or "fix" alone | `git log --since=2026-11-16` |
 | "SMART goals that restate the assignment's own requirements" | The Assignment 2 brief asks for no goals section, and the Assignment 1 report stays as it was graded in `docs/assignment-1/`. The Assignment 2 report states measured results instead: the cold-start timeline, the data before and after migration 002 and the failed and fixed CI runs | `docs/REPORT.pdf` |
 
-Both were checked on the local stack on 28 November 2026, with a Finnhub key. The edit is on the left. On the right is a rule that fired on a real AAPL quote of 358.54: the rule shows its firing time, the history has its row and a toast names the price.
+Both were checked on the local stack with a Finnhub key, first on 28 November 2026 and again on 29 November on the UI as it is graded. The edit is on the left. On the right is a rule that fired on a real AAPL quote of 358.54 after "Check rules now": the rule shows its firing time, the history has its row and a toast names the price.
 
-<img src="docs/evidence/edit-asset-dialog.png" alt="The Edit dialog for AAPL" width="38%"> <img src="docs/evidence/rule-fired-local.png" alt="A rule fired on the alerts page" width="58%">
+<img src="docs/evidence/edit-asset-dialog.png" alt="The Edit dialog for AAPL" width="49%"> <img src="docs/evidence/rule-fired-local.png" alt="A rule fired on the alerts page" width="49%">
 
 ### See a rule fire on the live system
 
@@ -100,7 +100,7 @@ The UI is plain HTML, CSS and JavaScript in `ui/`. There is no framework and no 
 | `styles.css` | The look, in light and dark, built from one set of colour, radius and spacing tokens |
 | `preview.png`, `preview-dark.png` | A screenshot of the real dashboard for the sign-in page, one per colour scheme |
 
-- `config.js` in the repository holds the compose addresses. The deployment pipeline will write it again with the Azure addresses when it uploads the UI. A CI step fails if any other file in `ui/` names an address.
+- `config.js` in the repository holds the compose addresses. The deployment pipeline writes it again with the Azure addresses each time it uploads the UI. A CI step fails if any other file in `ui/` names an address.
 - The dashboard takes its assets and prices from the watchlist service and its two alert numbers from the alerts service. The alerts page takes rules and history from alerts, and the ticker list and prices from the watchlist. Creating a rule is the flow that crosses the seam on the server side.
 - The sign-in token is kept in `sessionStorage`, so it lasts as long as the browser tab. A page without a token goes to sign in.
 - Each page carries a Content-Security-Policy that only lets its own scripts and styles run. Text from a service is always written as text and never as HTML.
@@ -214,6 +214,16 @@ The files today:
 
 `services/alerts/tests/test_migrations.py` builds a database as it was before 002, with a waiting rule and a fired one, applies 002 and checks that every row and every event is still there and that only the fired rule got its time.
 
+### If a migration goes wrong on Azure
+
+Forward-only means there is no down script, so recovery works on the data, not on the schema (ADR-7).
+
+1. A file that fails changes nothing. Its transaction is rolled back, nothing is recorded and the new revision does not start, so the CD health check fails and the run goes red. Fix the file in a new pull request. It was never recorded, so it may still be changed.
+2. A file that ran but was wrong is corrected by the next file, for example `003_fix_fired_at.sql`, through the normal pull request and CD.
+3. If it damaged rows, restore the database from Azure's automatic backups to the minute before the deploy, under a new name: `az sql db restore -g rg-iaiarida-ieu2024 -s iaiarida-ieu2024-sql -n iaiarida-ieu2024-alerts-db --dest-name iaiarida-ieu2024-alerts-db-restored --time <UTC time>`. Then move the damaged database aside and give the copy the real name with `az sql db rename` twice. The service user is a contained user, so it comes back inside the copy with the same password and the `database-url` secret needs no change. Last, revert the merge that brought the migration in, so CD deploys the image from before it. The copy's `schema_migrations` does not list the bad file, so nothing runs twice.
+
+Step 3 is the one change to Azure made outside the pipeline, and like a leaked secret it would be recorded in this README with the time and the reason.
+
 On 28 November 2026 it was also rehearsed with the images CD had deployed. On a fresh local database, `alerts:c695455…` (001 only) fired a rule through its own code against a stand-in for `/internal/snapshot` with a fixed price. Then `alerts:ad4f32c…` started on the same database, logged `Applied migration 002_add_fired_at.sql`, gave the fired rule its event's time and left the waiting one empty. A restart logged `No new migration to apply`.
 
 ## API
@@ -265,6 +275,7 @@ The alerts service needs two facts it does not own: is this ticker on the accoun
 - Every call has a timeout, `WATCHLIST_TIMEOUT_SECONDS`.
 - Listing and creating rules ask who watches what. Only a check also asks for prices, and only for tickers that have an active rule.
 - The background check makes one request per run for all accounts, and none when no rule is active.
+- So that one request can serve the background check, the answer says which accounts watch each ticker it asks about, for every account. It goes only to the alerts service, behind a service token that lasts one minute, and never to a browser. With far more accounts, listing one account's rules would send that account's ID along so the answer stays small.
 
 When the watchlist service is stopped, too slow or answers nonsense:
 
@@ -310,8 +321,10 @@ Every setting is an environment variable. Each service also reads an optional gi
 | `LIVE_SYMBOL_LIMIT` | `50` | Most tickers streamed at once |
 | `AUTH_ATTEMPTS` | `5` | Sign-in attempts per username, and registrations per address, per window |
 | `AUTH_WINDOW_SECONDS` | `900` | Length of that window |
-| `MAX_ACCOUNTS` | `50` | Most accounts |
+| `MAX_ACCOUNTS` | `200` | Most accounts |
 | `MAX_WATCHLIST_ITEMS` | `30` | Most assets per account |
+| `WRITE_LIMIT` | `60` | Changes to the watchlist per account per window |
+| `WRITE_WINDOW_SECONDS` | `60` | Length of that window |
 | `TRUSTED_PROXIES` | `0` | Proxies in front of the service that add the caller to `X-Forwarded-For`. `1` on Azure, so the sign-in limits count each browser and not the Container Apps proxy |
 
 **alerts**
@@ -347,7 +360,7 @@ ruff check services
 sh db/test-db.sh down
 ```
 
-Verified on 28 November 2026: watchlist 296 tests and alerts 261 tests, both at 100% statement coverage of their measured modules. Coverage below 70% fails the run. As in Assignment 1 the thin route files and `create_app` are left out of the measure and are exercised through the API tests instead.
+Verified on 29 November 2026: watchlist 299 tests and alerts 261 tests, both at 100% statement coverage of their measured modules. Coverage below 70% fails the run. As in Assignment 1 the thin route files and `create_app` are left out of the measure and are exercised through the API tests instead.
 
 No test touches the internet. Finnhub is mocked. The cross-seam tests in `services/alerts/tests` replace the watchlist service with `StubWatchlist`, a real HTTP server on localhost that checks the service token as the real one does. The tests stop it, slow it down and make it answer nonsense to prove the answers in the table above.
 
