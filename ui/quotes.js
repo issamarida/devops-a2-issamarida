@@ -20,6 +20,8 @@ const sessions = { "pre-market": "Pre-market", regular: "Open", "post-market": "
 
 // The last price seen for each ticker, to flash a cell when it changes.
 const last = {};
+// The last answer from /api/quotes, so rows drawn again can show prices at once.
+let latest = null;
 
 // A quote from an earlier session shows its date, so a Friday close never looks current.
 const stamp = (at) => (Date.now() / 1000 - at > 12 * 3600 ? day : clock).format(new Date(at * 1000));
@@ -162,6 +164,7 @@ function drawCell(cell, quote) {
 }
 
 function draw(body) {
+  latest = body;
   let up = 0;
   let down = 0;
   for (const quote of Object.values(body.quotes)) {
@@ -183,6 +186,17 @@ function draw(body) {
   // The stream can be up while the market is shut. Only call it Live when trades can flow.
   const closed = body.market && !body.market.open;
   setStatus(body.status === "live" && closed ? "connected" : body.status, body.server_time);
+}
+
+// Fill rows that were just drawn again from the last answer, so their prices
+// do not flash back to a loading placeholder until the next request. The 52
+// week bar waits for its row's details.
+export function redrawQuotes() {
+  if (!latest) return;
+  for (const cell of document.querySelectorAll("[data-quote]")) {
+    const quote = latest.quotes[cell.dataset.quote];
+    if (quote && cell.dataset.field !== "year" && cell.querySelector(".skeleton")) drawCell(cell, quote);
+  }
 }
 
 // Start asking for prices. While the watchlist service does not answer, the

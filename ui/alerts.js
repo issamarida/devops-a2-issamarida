@@ -7,7 +7,7 @@
 
 import { call } from "./api.js";
 import { busy, errorText, flash, hideStarting, keepFresh, money, showStarting, startPage, watchAlerts } from "./page.js";
-import { startQuotes } from "./quotes.js";
+import { redrawQuotes, startQuotes } from "./quotes.js";
 
 const ruleRows = document.querySelector("[data-rule-rows]");
 const eventRows = document.querySelector("[data-event-rows]");
@@ -61,6 +61,7 @@ function drawRules(rules) {
   show("[data-no-rules]", rules.length === 0);
   setStat("active", rules.filter((rule) => rule.status === "active").length);
   setStat("dormant", rules.filter((rule) => rule.status === "dormant").length);
+  redrawQuotes();
 }
 
 function drawHistory(history) {

@@ -6,7 +6,7 @@
 
 import { call } from "./api.js";
 import { busy, errorText, flash, hideStarting, showStarting, startPage, watchAlerts } from "./page.js";
-import { loadDetails, startQuotes } from "./quotes.js";
+import { loadDetails, redrawQuotes, startQuotes } from "./quotes.js";
 
 const rows = document.querySelector("[data-asset-rows]");
 const template = document.querySelector("#asset-row");
@@ -41,6 +41,7 @@ function drawAssets(items) {
   document.querySelector("[data-assets]").hidden = items.length === 0;
   document.querySelector("[data-no-assets]").hidden = items.length > 0;
   setStat("assets", items.length);
+  redrawQuotes();
 }
 
 // Ask the watchlist service for the list and draw it. On the first load this
