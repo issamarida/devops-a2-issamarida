@@ -4,7 +4,7 @@
 
 Date: 2026-09-28
 
-Status: Superseded by [7] for storage, where sqlite3 became SQL Server through pymssql. Python, Flask, plain SQL and waitress still hold, and the Jinja pages became the static UI in ADR-10.
+Status: Superseded by [7] for storage, where sqlite3 became SQL Server through pymssql. Python, Flask, plain SQL and waitress still hold. The Jinja pages became the static UI and the session cookie became a signed token, both described in the README.
 
 Context: I have one week to build this and then explain it at a closed-book check with no notes. It has to run as one process with no outside database, yet still show live prices and check alerts in the background.
 
@@ -46,7 +46,7 @@ Consequences: History survives rule deletion and can be listed without a join, a
 
 Date: 2026-10-01
 
-Status: Decided (revised 2026-10-03 and 2026-10-04)
+Status: Superseded by [9], which runs the tests against a real SQL Server instead of SQLite.
 
 Context: The brief asks for 70% coverage on core logic, not on routing, and I only have a week. The riskiest code is how a rule fires, what happens when a price is missing and what happens when two checks run at once.
 

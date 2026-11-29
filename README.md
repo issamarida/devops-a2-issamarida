@@ -128,7 +128,7 @@ Each service has its own `Dockerfile` in its own folder. Both follow the same ru
 
 - The base image is pinned by version and by digest.
 - Only `requirements.txt`, `app.py`, `app/` and `migrations/` are copied, each by name. There is no `COPY . .`, and `.dockerignore` keeps everything else out of the build, a local `.env` included.
-- Every dependency version is pinned in `requirements.txt`.
+- Every dependency version is pinned in `requirements.txt`. That file is the service's only manifest, so it also holds pytest, pytest-cov and ruff, and they are installed in the image. They are about 15 MB, never run in production, and a second requirements file would break the one-manifest rule.
 - The service runs as user 10001, which can read its files and write nothing.
 - No secret is in the image. `DATABASE_URL`, `TOKEN_SECRET` and `PRICE_API_KEY` are given to the container when it starts.
 - `GIT_SHA` is a build argument. `/health` reports it as `version`.
@@ -275,6 +275,7 @@ The alerts service needs two facts it does not own: is this ticker on the accoun
 - Every call has a timeout, `WATCHLIST_TIMEOUT_SECONDS`.
 - Listing and creating rules ask who watches what. Only a check also asks for prices, and only for tickers that have an active rule.
 - The background check makes one request per run for all accounts, and none when no rule is active.
+- Prices the watchlist does not hold yet are fetched from Finnhub one after another, each with a 5 second timeout. If Finnhub is slow, the snapshot can take longer than `WATCHLIST_TIMEOUT_SECONDS` (3 seconds) and alerts treats the watchlist as unavailable for that check. Nothing fires wrongly: the check is skipped and runs again 15 seconds later, when most prices are already cached.
 - So that one request can serve the background check, the answer says which accounts watch each ticker it asks about, for every account. It goes only to the alerts service, behind a service token that lasts one minute, and never to a browser. With far more accounts, listing one account's rules would send that account's ID along so the answer stays small.
 
 When the watchlist service is stopped, too slow or answers nonsense:
