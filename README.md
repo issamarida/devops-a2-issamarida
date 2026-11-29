@@ -47,7 +47,7 @@ The Assignment 1 grade was 87/100. This section takes each point the feedback he
 |---|---|---|
 | "Items cannot be edited after creation (there is no update route for the notes)" | `PATCH /watchlist/<ticker>` changes the name, the note or both. A field left out keeps its value, a blank name or an oversized note is refused with the same rules as adding, and another account's asset answers 404. The dashboard has an Edit button on each row that opens a dialog and sends only what changed. The ticker stays fixed on purpose, because rules in the other service are keyed on it | `services/watchlist/app/watchlist/`, the `PATCH` entry in `services/watchlist/openapi.yaml`, 12 new tests, `ui/dashboard.js`, and on the live URL |
 | "Firing ... could not be exercised live without a Finnhub key" | The deployed system has a Finnhub key as a Container Apps secret, so a rule fires on the live URL with no setup. The steps are below. On 28 November 2026 rule 17 fired on Azure at 20:40:32 and is shown in the report, section 3. Locally a free Finnhub key in `.env` as `PRICE_API_KEY` does the same | "See a rule fire" below |
-| "a few uninformative commit messages" | Every Assignment 2 commit says what changed and why in its subject, and explains the change in a body. There are 62 of them since 17 November, the shortest subject is five words, and no commit is called "update" or "fix" alone | `git log --since=2026-11-16` |
+| "a few uninformative commit messages" | Every Assignment 2 commit says what changed and why in its subject, and explains the change in a body. There are 65 of them since 17 November, the shortest subject is five words, and no commit is called "update" or "fix" alone | `git log --since=2026-11-16` |
 | "SMART goals that restate the assignment's own requirements" | The Assignment 2 brief asks for no goals section, and the Assignment 1 report stays as it was graded in `docs/assignment-1/`. The Assignment 2 report states measured results instead: the cold-start timeline, the data before and after migration 002 and the failed and fixed CI runs | `docs/REPORT.pdf` |
 
 Both were checked on the local stack on 28 November 2026, with a Finnhub key. The edit is on the left. On the right is a rule that fired on a real AAPL quote of 358.54: the rule shows its firing time, the history has its row and a toast names the price.
@@ -97,12 +97,14 @@ The UI is plain HTML, CSS and JavaScript in `ui/`. There is no framework and no 
 | `api.js` | Sends every request: address from `config.js`, the token, a timeout, retries |
 | `page.js` | What the signed-in pages share, and the loop that keeps a page up to date |
 | `quotes.js` | Live prices, drawn into the tables |
-| `styles.css` | The look, in light and dark |
+| `styles.css` | The look, in light and dark, built from one set of colour, radius and spacing tokens |
+| `preview.png`, `preview-dark.png` | A screenshot of the real dashboard for the sign-in page, one per colour scheme |
 
 - `config.js` in the repository holds the compose addresses. The deployment pipeline will write it again with the Azure addresses when it uploads the UI. A CI step fails if any other file in `ui/` names an address.
 - The dashboard takes its assets and prices from the watchlist service and its two alert numbers from the alerts service. The alerts page takes rules and history from alerts, and the ticker list and prices from the watchlist. Creating a rule is the flow that crosses the seam on the server side.
 - The sign-in token is kept in `sessionStorage`, so it lasts as long as the browser tab. A page without a token goes to sign in.
 - Each page carries a Content-Security-Policy that only lets its own scripts and styles run. Text from a service is always written as text and never as HTML.
+- The design follows a few fixed rules. There is one accent colour, used for the main action on each screen. Every text colour reaches at least 4.5:1 contrast on its background in light and in dark mode, checked with the WCAG formula. Figures use tabular numbers so columns line up. Icons are inline SVG drawn with one stroke width. Nested corners use inner radius = outer radius minus padding. There are no decorative badges or icons. Each page shows grey placeholder rows while it loads, and buttons say what they are doing ("Saving…"). The only animations are the price flash on a new trade, the range markers moving and the loading placeholders, and all of them stop when the system asks for reduced motion.
 - A page asks again every second for prices and every five seconds for alerts. It stops when the tab is hidden and after five minutes without a key or pointer movement, so a forgotten tab does not keep the Azure containers and databases awake. A notice says the updates are paused, and any movement continues them.
 
 ### What a user sees when something is down

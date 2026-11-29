@@ -6,7 +6,7 @@
 // only the parts that need it say so.
 
 import { call } from "./api.js";
-import { errorText, flash, hideStarting, keepFresh, money, showStarting, startPage, watchAlerts } from "./page.js";
+import { busy, errorText, flash, hideStarting, keepFresh, money, showStarting, startPage, watchAlerts } from "./page.js";
 import { startQuotes } from "./quotes.js";
 
 const ruleRows = document.querySelector("[data-rule-rows]");
@@ -59,7 +59,6 @@ function drawRules(rules) {
   }
   show("[data-rules]", rules.length > 0);
   show("[data-no-rules]", rules.length === 0);
-  document.querySelector("[data-rule-badge]").textContent = rules.length + " rules";
   setStat("active", rules.filter((rule) => rule.status === "active").length);
   setStat("dormant", rules.filter((rule) => rule.status === "dormant").length);
 }
@@ -133,7 +132,7 @@ async function loadTickers() {
 async function createRule(event) {
   event.preventDefault();
   const button = form.querySelector("button");
-  button.disabled = true;
+  const done = busy(button, "Creating…");
   const data = new FormData(form);
   try {
     const rule = await call("alerts", "/alerts", {
@@ -152,7 +151,7 @@ async function createRule(event) {
     // nothing was saved. That message is shown as it is.
     flash("error", errorText(error));
   }
-  button.disabled = false;
+  done();
 }
 
 async function deleteRule(id) {
@@ -166,7 +165,9 @@ async function deleteRule(id) {
 }
 
 async function checkNow() {
+  const label = checkButton.querySelector("[data-check-label]");
   checkButton.disabled = true;
+  label.textContent = "Checking…";
   try {
     const result = await call("alerts", "/alerts/evaluate", { method: "POST" });
     const fired = result.fired.map((rule) => `${rule.ticker} ${rule.condition} ${money.format(rule.threshold)}`);
@@ -179,6 +180,7 @@ async function checkNow() {
   } catch (error) {
     flash("error", errorText(error));
   }
+  label.textContent = "Check rules now";
   checkButton.disabled = false;
 }
 
