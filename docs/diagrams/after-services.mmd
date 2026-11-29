@@ -1,29 +1,30 @@
-%% Assignment 2: two services, the seam between them, one database each.
-flowchart LR
-    browser["Browser<br/>static UI: HTML + JS modules<br/>addresses from config.js"]
-    subgraph W["watchlist container · :8001"]
+%% Assignment 2 as deployed: two services, the seam between them, one database each.
+flowchart TB
+    browser["Browser"]
+    ui["Static UI: HTML + JS, addresses from config.js<br/>Azure: storage static website iaiaridaieu2024ui · local: nginx"]
+    browser -- "loads" --> ui
+    subgraph W["watchlist service · Container App iaiarida-ieu2024-watchlist"]
         direction TB
-        wauth["/auth: accounts, sign in<br/>signs JWT with TOKEN_SECRET"]
+        wauth["/auth: accounts, sign in, signs the JWT"]
         witems["/watchlist · /api/quotes · /api/search"]
-        wsnap["GET /internal/snapshot<br/>watched tickers + prices<br/>only for the 1-minute service token"]
-        wmarket["Finnhub adapters<br/>REST cache + WebSocket"]
+        wsnap["GET /internal/snapshot<br/>watched tickers + prices<br/>1-minute service token only"]
+        wmarket["Finnhub adapters: REST cache + WebSocket"]
     end
-    subgraph A["alerts container · :8002"]
+    subgraph A["alerts service · Container App iaiarida-ieu2024-alerts"]
         direction TB
         aroutes["/alerts · /alerts/events · /alerts/evaluate<br/>checks the JWT itself"]
         apoll["poller thread, every 15 s"]
-        aclient["RemoteWatchlist<br/>implements WatchlistReader + PriceSource<br/>timeout 3 s"]
+        aclient["RemoteWatchlist: WatchlistReader + PriceSource<br/>WATCHLIST_URL, timeout 3 s"]
         aroutes --> aclient
         apoll --> aclient
     end
-    wdb[("watchlist DB<br/>login watchlist_user")]
-    adb[("alerts DB<br/>login alerts_user")]
-    fin["Finnhub"]
-    browser -- "HTTPS + CORS<br/>Bearer JWT" --> wauth & witems
-    browser -- "HTTPS + CORS<br/>Bearer JWT" --> aroutes
-    aclient == "THE SEAM: one HTTP GET per check<br/>WATCHLIST_URL · down → status unknown, 503 on create/check" ==> wsnap
+    browser -- "HTTPS + CORS, Bearer JWT" --> wauth & witems
+    browser -- "HTTPS + CORS, Bearer JWT" --> aroutes
+    aclient == "THE SEAM: one GET per check<br/>down: status unknown, 503 on create and check" ==> wsnap
+    wdb[("iaiarida-ieu2024-watchlist-db<br/>Azure SQL serverless, user watchlist_user<br/>local: SQL Server container")]
+    adb[("iaiarida-ieu2024-alerts-db<br/>Azure SQL serverless, user alerts_user<br/>local: SQL Server container")]
     W --> wdb
     A --> adb
-    wmarket --> fin
+    wmarket --> fin["Finnhub"]
     classDef svc fill:#e9f3ee,stroke:#4c8c6b,color:#182337
     class W,A svc
